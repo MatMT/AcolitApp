@@ -3,7 +3,7 @@ import { ArrowLeftRight, Star, Trash2, Undo2, Users } from 'lucide-react';
 import { IconButton } from './ui/Button';
 import { LiturgyLabel } from './LiturgyLabel';
 import { formatDate, formatWeekday } from '../services/dates';
-import { getLiturgicalDay } from '../services/liturgy';
+import { getMassLiturgy } from '../services/liturgy';
 
 const memberClass = 'flex min-h-10 w-full items-center gap-2 rounded-md px-2 py-1 text-left hover:bg-zinc-900/5';
 
@@ -47,16 +47,10 @@ Team.propTypes = {
     onChange: PropTypes.func.isRequired,
 };
 
-/** Una misa solemne en un día verde se celebra de blanco; las demás, del color del día */
-const getMassColor = (mass) => {
-    const { color } = getLiturgicalDay(mass.date);
-    return mass.type === 'solemne' && color === 'green' ? 'white' : color;
-};
-
 /** Una misa con su equipo. Al tocar un nombre se cambia por otra persona. */
 export const MassCard = ({ mass, repeated, inactiveIds, onChangeMember, onConvert, onRemove }) => (
     <li
-        data-liturgy={getMassColor(mass)}
+        data-liturgy={getMassLiturgy(mass).color}
         className={`flex gap-4 rounded-xl border p-4 ${mass.isSpecial ? 'border-brand-200 bg-brand-50' : 'border-zinc-200 bg-white'}`}
     >
         <div className="w-14 shrink-0 text-center">
@@ -88,7 +82,7 @@ export const MassCard = ({ mass, repeated, inactiveIds, onChangeMember, onConver
                 )}
             </div>
 
-            <LiturgyLabel date={mass.date} color={getMassColor(mass)} className="mb-2" />
+            <LiturgyLabel day={getMassLiturgy(mass)} className="mb-2" />
 
             {mass.everyone ? (
                 <p className="mt-1 flex items-center gap-2 text-[15px] font-medium">

@@ -21,7 +21,7 @@ import { changeAcolyte, createAcolyte, formatList, getRequestLink, normalizeAcol
 import { createCalendarLayout, PAGE_WIDTH } from './calendarLayout.js';
 import { getPersonColors, PALETTE } from './personColors.js';
 import { addDays, daysBetween, formatWeekday } from './dates.js';
-import { getEaster, getLiturgicalDay } from './liturgy.js';
+import { getEaster, getLiturgicalDay, getMassLiturgy } from './liturgy.js';
 
 // ─── Dataset de prueba (8 adultos, 8 menores) ────────────────────────────────
 
@@ -346,6 +346,17 @@ console.log('\n7. Color litúrgico\n');
             '2027-02-22': 'white', '2027-02-23': 'purple', // fiesta y memoria en Cuaresma
             '2025-09-14': 'red', '2025-11-02': 'purple', '2026-09-20': 'green',
         });
+    });
+}
+
+{
+    test('La misa solemne de Nochebuena es blanca, aunque el día sea morado', () => {
+        const colorOf = (date, type) => getMassLiturgy({ date, type }).color;
+        assert(getLiturgicalDay('2026-12-24').color === 'purple', 'El día debe seguir morado');
+        assert(colorOf('2026-12-24', 'solemne') === 'white', 'Nochebuena');
+        assert(colorOf('2028-12-24', 'ordinaria') === 'purple', 'IV Domingo de Adviento');
+        assert(colorOf('2027-06-06', 'solemne') === 'white', 'Solemne en día verde');
+        assert(colorOf('2027-05-16', 'solemne') === 'red', 'Pentecostés');
     });
 }
 

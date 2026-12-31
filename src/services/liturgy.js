@@ -258,3 +258,13 @@ export const getLiturgicalDay = (key) => {
     if (MEMORIALS[day] && !isPrivilegedWeekday) return result(MEMORIALS[day]);
     return { color: season.color, name: season.name };
 };
+
+/** Color y celebración de una misa, que puede no ser la del día: { color, name } */
+export const getMassLiturgy = ({ date, type }) => {
+    const day = getLiturgicalDay(date);
+    if (type !== 'solemne') return day;
+    // La misa de Nochebuena ya es de Navidad, aunque el día siga siendo de Adviento
+    if (date.endsWith('-12-24')) return { color: 'white', name: 'Natividad del Señor' };
+    // Una misa solemne en un día verde se celebra de blanco
+    return day.color === 'green' ? { ...day, color: 'white' } : day;
+};

@@ -12,6 +12,7 @@ import { useAcolyteStore } from './store/useAcolyteStore';
 import { useScheduleStore } from './store/useScheduleStore';
 import { useStorageStore } from './store/useStorageStore';
 import { isRegisterRoute, parseRequest } from './services/acolyteModel';
+import { getLiturgicalDay } from './services/liturgy';
 import { applyTheme, useToday } from './theme';
 import { clearHash, useHash } from './useHash';
 
@@ -96,7 +97,7 @@ const Admin = () => {
                         <IconButton icon={X} label="Cerrar aviso" onClick={dismissSaveError} className="text-red-800 hover:bg-red-100" />
                     </div>
                 )}
-                <LiturgyLabel date={today} prefix="Hoy" className="mb-3" />
+                <LiturgyLabel day={getLiturgicalDay(today)} prefix="Hoy" className="mb-3" />
                 {tab === 'calendar' && <CalendarView onPlan={() => goTo('plan')} />}
                 {tab === 'plan' && <PlanView onConfirmed={() => goTo('calendar')} onAddPeople={() => goTo('people')} />}
                 {tab === 'people' && <PeopleView request={request ?? undefined} onRequestDone={clearHash} />}
