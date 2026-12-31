@@ -35,7 +35,8 @@ const readSettings = ({ adultRatio, ...saved }) => {
     );
 };
 
-const getAcolytes = () => useAcolyteStore.getState().acolytes;
+/** Quienes entran en el reparto. Los inactivos no figuran en los calendarios nuevos. */
+const getAcolytes = () => useAcolyteStore.getState().acolytes.filter((a) => a.active);
 
 export const useScheduleStore = create((set, get) => ({
     // ─── State ───────────────────────────────────────────────────────────────
@@ -70,7 +71,8 @@ export const useScheduleStore = create((set, get) => ({
     /** Empieza a contar de cero: los calendarios ya confirmados se conservan, pero dejan de sumar */
     resetParticipations: () => get().updateSettings({ countSince: new Date().toISOString() }),
 
-    getExpectedParticipations: (acolytes) => {
+    getExpectedParticipations: () => {
+        const acolytes = getAcolytes();
         const { schedules, scheduleMonths, adults, minors } = get();
         const { startDate } = getNextPeriod(schedules);
         return calculateExpectedParticipations({ acolytes, startDate, months: scheduleMonths, adults, minors });
@@ -189,11 +191,11 @@ export const useScheduleStore = create((set, get) => ({
     },
 }));
 
-// Si alguien del borrador se elimina o cambia de categoría, hay que volver a generarlo
+// Si alguien del borrador se elimina, pasa a inactivo o cambia de categoría, hay que volver a generarlo
 useAcolyteStore.subscribe(({ acolytes }) => {
     const { draft } = useScheduleStore.getState();
     if (!draft) return;
-    const byId = new Map(acolytes.map((a) => [a.id, a]));
+    const byId = new Map(acolytes.filter((a) => a.active).map((a) => [a.id, a]));
     if (draft.participants.some((p) => byId.get(p.id)?.isAdult !== p.isAdult)) {
         useScheduleStore.setState({ draft: null });
     }

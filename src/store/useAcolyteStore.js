@@ -6,36 +6,34 @@
 
 import { create } from 'zustand';
 import { repository } from '../data';
-import { createId } from '../services/ids';
+import { changeAcolyte, createAcolyte, formatList, normalizeAcolyte, parseList } from '../services/acolyteModel';
 import { trySave } from './useStorageStore';
 
-export const useAcolyteStore = create(
-    (set, get) => ({
-        // ─── State ───────────────────────────────────────────────────────────
+export const useAcolyteStore = create((set, get) => {
+    /** Añade o actualiza según el ID. Devuelve si se pudo guardar. */
+    const save = async (changed) => {
+        const saved = await trySave(() => repository.saveAcolytes(changed));
+        if (saved) {
+            const byId = new Map(get().acolytes.map((a) => [a.id, a]));
+            changed.forEach((a) => byId.set(a.id, a));
+            set({ acolytes: [...byId.values()] });
+        }
+        return saved;
+    };
+
+    return {
         acolytes: [],
 
         /** Carga el directorio guardado */
         load: async () => {
-            set({ acolytes: await repository.listAcolytes() });
+            set({ acolytes: (await repository.listAcolytes()).map(normalizeAcolyte) });
         },
 
-        // ─── Acciones ────────────────────────────────────────────────────────
+        addAcolyte: (data) => save([createAcolyte(data)]),
 
-        /** Agrega un acólito. Devuelve si se pudo guardar. */
-        addAcolyte: async ({ name, isAdult }) => {
-            const acolyte = { id: createId(), name: name.trim(), isAdult };
-            const saved = await trySave(() => repository.addAcolytes([acolyte]));
-            if (saved) set((state) => ({ acolytes: [...state.acolytes, acolyte] }));
-            return saved;
-        },
-
-        /** Cambia el nombre o la categoría. Devuelve si se pudo guardar. */
-        updateAcolyte: async ({ id, name, isAdult }) => {
-            const acolyte = { id, name: name.trim(), isAdult };
-            const saved = await trySave(() => repository.updateAcolyte(acolyte));
-            if (saved) set((state) => ({ acolytes: state.acolytes.map((a) => (a.id === id ? acolyte : a)) }));
-            return saved;
-        },
+        /** Cambia solo los datos recibidos: { id, name, isAdult, active, since } */
+        updateAcolyte: ({ id, ...changes }) =>
+            save([changeAcolyte(get().acolytes.find((a) => a.id === id), changes)]),
 
         /** Elimina un acólito por ID. Devuelve si se pudo guardar. */
         deleteAcolyte: async (id) => {
@@ -51,81 +49,16 @@ export const useAcolyteStore = create(
             return saved;
         },
 
-        /** Importa acólitos desde contenido CSV */
-        importFromCSV: async (csvContent) => {
-            try {
-                const lines = csvContent.split('\n').filter((l) => l.trim());
-                if (lines.length === 0) throw new Error('El archivo CSV está vacío');
-
-                const firstLine = lines[0].toLowerCase();
-                const hasHeader =
-                    firstLine.includes('nombre') ||
-                    firstLine.includes('apellido') ||
-                    firstLine.includes('clasificacion');
-                const dataLines = hasHeader ? lines.slice(1) : lines;
-
-                const imported = [];
-                const errors = [];
-
-                dataLines.forEach((line, index) => {
-                    const lineNumber = hasHeader ? index + 2 : index + 1;
-                    const parts = line.split(/[,;]/).map((p) => p.trim());
-
-                    if (parts.length < 3) {
-                        errors.push(`Línea ${lineNumber}: Formato incorrecto (se esperan 3 columnas)`);
-                        return;
-                    }
-
-                    const [nombre, apellido, clasificacionRaw] = parts;
-                    if (!nombre || !apellido) {
-                        errors.push(`Línea ${lineNumber}: Nombre o apellido vacío`);
-                        return;
-                    }
-
-                    const clasificacion = clasificacionRaw.trim().toLowerCase();
-                    let isAdult;
-                    // Usar comparación exacta para evitar que 'm' haga match con 'menor'
-                    if (clasificacion === 'mayor' || clasificacion === 'adulto' || clasificacion === 'a') {
-                        isAdult = true;
-                    } else if (clasificacion === 'menor' || clasificacion === 'niño' || clasificacion === 'n' || clasificacion === 'm') {
-                        isAdult = false;
-                    } else {
-                        errors.push(`Línea ${lineNumber}: Clasificación no reconocida "${clasificacionRaw}"`);
-                        return;
-                    }
-
-                    imported.push({
-                        name: `${nombre} ${apellido}`,
-                        isAdult,
-                        id: createId(),
-                    });
-                });
-
-                if (imported.length > 0) {
-                    if (!(await trySave(() => repository.addAcolytes(imported)))) {
-                        return { success: false, imported: 0, errors: ['No se pudieron guardar los acólitos'] };
-                    }
-                    set((state) => ({ acolytes: [...state.acolytes, ...imported] }));
-                    return { success: true, imported: imported.length, errors: errors.length > 0 ? errors : null };
-                }
-
-                return {
-                    success: false,
-                    imported: 0,
-                    errors: errors.length > 0 ? errors : ['No se pudo importar ningún acólito'],
-                };
-            } catch (error) {
-                return { success: false, imported: 0, errors: [error.message] };
+        /** Importa una lista en CSV o pegada. Devuelve { added, updated, errors } con los totales. */
+        importList: async (text) => {
+            const { added, updated, errors } = parseList(text, get().acolytes);
+            const changed = [...added, ...updated];
+            if (changed.length > 0 && !(await save(changed))) {
+                return { added: 0, updated: 0, errors: ['No se pudo guardar la lista'] };
             }
+            return { added: added.length, updated: updated.length, errors };
         },
 
-        /** Lista de acólitos en CSV, con el mismo formato que acepta la importación */
-        getCSV: () => {
-            const rows = get().acolytes.map((a) => {
-                const [nombre, ...apellidos] = a.name.trim().split(' ');
-                return `${nombre},${apellidos.join(' ')},${a.isAdult ? 'Mayor' : 'Menor'}`;
-            });
-            return ['Nombre,Apellido,Clasificación', ...rows].join('\n');
-        },
-    })
-);
+        getCSV: () => formatList(get().acolytes),
+    };
+});

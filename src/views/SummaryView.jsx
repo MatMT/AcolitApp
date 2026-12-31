@@ -15,7 +15,10 @@ const Ranking = ({ title, people, max }) => (
                 .map((person) => (
                     <li key={person.id}>
                         <div className="flex justify-between gap-3 text-sm">
-                            <span className="min-w-0 break-words">{person.name}</span>
+                            <span className="min-w-0 break-words">
+                                {person.name}
+                                {!person.active && <span className="text-zinc-600"> (inactivo)</span>}
+                            </span>
                             <span className="font-bold tabular-nums">{person.participations}</span>
                         </div>
                         <div aria-hidden="true" className="mt-1 h-1.5 rounded-full bg-zinc-100">
@@ -34,7 +37,7 @@ export const SummaryView = () => {
     const { getHistory, resetParticipations } = useScheduleStore();
     const [failed, setFailed] = useState(false);
 
-    const history = getHistory(acolytes);
+    const history = getHistory(acolytes).filter((person) => person.active || person.participations > 0);
     const total = history.reduce((sum, person) => sum + person.participations, 0);
     const max = Math.max(1, ...history.map((person) => person.participations));
     const groups = [

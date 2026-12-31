@@ -36,7 +36,7 @@ const getLoad = (turns, { id, isAdult }) => {
  * Situación de cada acólito del directorio.
  * @param {Array}  params.initialParticipations - Contadores heredados de versiones antiguas
  * @param {string|null} params.countSince - Último reinicio (ISO); lo confirmado antes no suma
- * @returns {Array} [{ id, name, isAdult, participations, load, served }]
+ * @returns {Array} Los mismos acólitos más { participations, load, served }
  *   `participations` son los turnos reales; `load`, la carga con la que se equilibra.
  */
 export const calculateHistory = ({ acolytes, schedules, initialParticipations, countSince }) => {
@@ -48,9 +48,9 @@ export const calculateHistory = ({ acolytes, schedules, initialParticipations, c
     const countedDays = counted.flatMap((schedule) => schedule.days);
     const teamDays = schedules.flatMap((schedule) => schedule.days).filter((day) => !day.everyone);
 
-    return acolytes.map(({ id, name, isAdult }) => ({
+    return acolytes.map(({ id, isAdult, ...data }) => ({
+        ...data,
         id,
-        name,
         isAdult,
         participations:
             (initial.find((p) => p.id === id)?.turns ?? 0) +

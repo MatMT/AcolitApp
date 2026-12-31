@@ -1,15 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, ChartNoAxesColumn, Users, WandSparkles, X } from 'lucide-react';
 import { IconButton } from './components/ui/Button';
 import { LiturgyLabel } from './components/LiturgyLabel';
 import { CalendarView } from './views/CalendarView';
 import { PeopleView } from './views/PeopleView';
 import { PlanView } from './views/PlanView';
+import { RegisterView } from './views/RegisterView';
 import { SummaryView } from './views/SummaryView';
 import { useAcolyteStore } from './store/useAcolyteStore';
 import { useScheduleStore } from './store/useScheduleStore';
 import { useStorageStore } from './store/useStorageStore';
+import { isRegisterRoute, parseRequest } from './services/acolyteModel';
 import { applyTheme, useToday } from './theme';
+import { clearHash, useHash } from './useHash';
 
 const TABS = [
     { id: 'calendar', label: 'Calendario', icon: CalendarDays },
@@ -18,14 +21,19 @@ const TABS = [
     { id: 'summary', label: 'Resumen', icon: ChartNoAxesColumn },
 ];
 
-const App = () => {
+const Admin = () => {
     const loadAcolytes = useAcolyteStore((state) => state.load);
     const loadSchedules = useScheduleStore((state) => state.load);
     const { status, setStatus, saveFailed, dismissSaveError } = useStorageStore();
     const [tab, setTab] = useState('calendar');
     const today = useToday();
+    const hash = useHash();
+    const request = useMemo(() => parseRequest(hash), [hash]);
 
-    useEffect(() => applyTheme(today), [today]);
+    // Una solicitud de alta se revisa en Acólitos
+    useEffect(() => {
+        if (request) setTab('people');
+    }, [request]);
 
     useEffect(() => {
         Promise.all([loadAcolytes(), loadSchedules()])
@@ -89,11 +97,18 @@ const App = () => {
                 <LiturgyLabel date={today} prefix="Hoy" className="mb-3" />
                 {tab === 'calendar' && <CalendarView onPlan={() => goTo('plan')} />}
                 {tab === 'plan' && <PlanView onConfirmed={() => goTo('calendar')} onAddPeople={() => goTo('people')} />}
-                {tab === 'people' && <PeopleView />}
+                {tab === 'people' && <PeopleView request={request ?? undefined} onRequestDone={clearHash} />}
                 {tab === 'summary' && <SummaryView />}
             </main>
         </div>
     );
+};
+
+const App = () => {
+    const today = useToday();
+    const hash = useHash();
+    useEffect(() => applyTheme(today), [today]);
+    return isRegisterRoute(hash) ? <RegisterView /> : <Admin />;
 };
 
 export default App;

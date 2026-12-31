@@ -27,11 +27,11 @@ const getShortage = ({ adultsCount, minorsCount, adults, minors, fillShortage })
 };
 
 const Settings = () => {
-    const { acolytes } = useAcolyteStore();
+    useAcolyteStore(); // los turnos previstos dependen de quiénes están activos
     const { schedules, scheduleMonths, adults, minors, fillShortage, updateSettings, getExpectedParticipations } =
         useScheduleStore();
     const { startDate, lastConfirmedDate } = getNextPeriod(schedules);
-    const expected = getExpectedParticipations(acolytes);
+    const expected = getExpectedParticipations();
     const shortage = getShortage({ ...expected, adults, minors, fillShortage });
 
     return (
@@ -118,8 +118,16 @@ export const PlanView = ({ onConfirmed, onAddPeople }) => {
     return (
         <>
             <ViewHeader title="Planificar" />
-            {acolytes.length === 0 ? (
-                <EmptyState icon={UserPlus} title="Primero, los acólitos" text="Añádelos uno a uno o importa tu lista para poder repartir las misas.">
+            {!acolytes.some((a) => a.active) ? (
+                <EmptyState
+                    icon={UserPlus}
+                    title={acolytes.length === 0 ? 'Primero, los acólitos' : 'No hay acólitos activos'}
+                    text={
+                        acolytes.length === 0
+                            ? 'Añádelos uno a uno o importa tu lista para poder repartir las misas.'
+                            : 'Marca como activos a quienes van a servir para poder repartir las misas.'
+                    }
+                >
                     <Button onClick={onAddPeople}>Ir a Acólitos</Button>
                 </EmptyState>
             ) : (

@@ -17,6 +17,7 @@
 import { addCommitments, generateDays, pickTeam, rankForDate } from './scheduleEngine.js';
 import { calculateHistory, getNextPeriod } from './participationHistory.js';
 import { createSchedule, getAllMasses, insertDay, normalizeSchedule, removeDay, replaceMember } from './scheduleModel.js';
+import { changeAcolyte, createAcolyte, formatList, getRequestLink, normalizeAcolyte, parseList, parseRequest } from './acolyteModel.js';
 import { addDays, daysBetween, formatWeekday } from './dates.js';
 import { getEaster, getLiturgicalDay } from './liturgy.js';
 
@@ -343,6 +344,54 @@ console.log('\n7. Color litúrgico\n');
             '2027-02-22': 'white', '2027-02-23': 'purple', // fiesta y memoria en Cuaresma
             '2025-09-14': 'red', '2025-11-02': 'purple', '2026-09-20': 'green',
         });
+    });
+}
+
+console.log('\n8. Directorio: estado, fechas y registro\n');
+{
+    test('Los acólitos antiguos quedan activos', () => {
+        const person = normalizeAcolyte({ id: 'x', name: 'Ana', isAdult: true });
+        assert(person.active === true && person.since === '' && person.updatedAt === null, JSON.stringify(person));
+    });
+    test('La fecha de actualización solo cambia si cambian los datos', () => {
+        const person = { ...createAcolyte({ name: ' Ana  Ruiz ', isAdult: true }), updatedAt: 'antes' };
+        assert(person.name === 'Ana Ruiz', person.name);
+        assert(changeAcolyte(person, { active: true }) === person, 'Cambió sin motivo');
+        assert(changeAcolyte(person, { active: false }).updatedAt !== 'antes', 'No se actualizó');
+    });
+    test('Quien vuelve tras estar inactivo no recibe turnos de más', () => {
+        const [away, ...rest] = ALL;
+        const [first] = confirmNext([], { acolytes: rest });
+        const people = history([first], { acolytes: ALL });
+        const group = people.filter((p) => p.isAdult === away.isAdult && p.id !== away.id);
+        const mean = group.reduce((sum, p) => sum + p.load, 0) / group.length;
+        assert(!first.participants.some((p) => p.id === away.id), 'Figura en el calendario');
+        assert(Math.abs(people.find((p) => p.id === away.id).load - mean) < 0.001, 'No parte de la media');
+    });
+    test('La lista se puede pegar desde Excel, con o sin estado y fecha', () => {
+        const { added, errors } = parseList(
+            'Nombre\tApellido\tClasificación\nAna\tRuiz\tMayor\r\nLuis;Paz;Menor;Inactivo;9/3/2025\n\nEva,Gil,Otro\nLeo,Sol,Mayor,Activo,31/2/2025'
+        );
+        assert(added.length === 2 && added[0].active && !added[1].active, 'Estados incorrectos');
+        assert(added[1].since === '2025-03-09', added[1].since);
+        assert(errors.length === 2 && errors[0].startsWith('Línea 5'), errors.join(' | '));
+    });
+    test('Importar de nuevo actualiza en vez de duplicar, y no borra lo que falta', () => {
+        const { added } = parseList('Ana,Ruiz,Mayor,Inactivo,2025-03-09\nLuis,Paz,Menor');
+        const same = parseList(formatList(added), added);
+        assert(same.added.length === 0 && same.updated.length === 0, 'El CSV exportado no coincide');
+        const { updated } = parseList('ANA, ruíz, Menor', added);
+        assert(updated.length === 1 && updated[0].id === added[0].id, 'No encontró a la persona');
+        assert(!updated[0].isAdult && !updated[0].active && updated[0].since === '2025-03-09', 'Perdió datos');
+    });
+    test('El enlace de registro conserva los datos y descarta lo que no es válido', () => {
+        const data = { name: 'Valeria & Iris Núñez #1', isAdult: false, since: '2025-03-09' };
+        const hashOf = (link) => link.slice(link.indexOf('#'));
+        assert(JSON.stringify(parseRequest(hashOf(getRequestLink('https://x.org/', data)))) === JSON.stringify(data), 'No coincide');
+        assert(parseRequest('#alta?nombre=&categoria=mayor') === null, 'Acepta un nombre vacío');
+        assert(parseRequest('#alta?nombre=Ana&categoria=x') === null, 'Acepta otra categoría');
+        assert(parseRequest('#alta?nombre=Ana&categoria=mayor&desde=hoy').since === '', 'Acepta otra fecha');
+        assert(parseRequest('') === null, 'Acepta una dirección normal');
     });
 }
 

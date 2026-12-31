@@ -7,7 +7,7 @@ import { getLiturgicalDay } from '../services/liturgy';
 
 const memberClass = 'flex min-h-10 w-full items-center gap-2 rounded-md px-2 py-1 text-left hover:bg-zinc-900/5';
 
-const Team = ({ label, people, missing, onChange }) => {
+const Team = ({ label, people, missing, inactiveIds, onChange }) => {
     if (people.length === 0 && missing === 0) return null;
     return (
         <div>
@@ -17,7 +17,12 @@ const Team = ({ label, people, missing, onChange }) => {
                     <li key={person.id}>
                         <button type="button" onClick={() => onChange(person)} className={memberClass}>
                             <span className="sr-only">Cambiar a</span>
-                            <span className="min-w-0 break-words">{person.name}</span>
+                            <span className="min-w-0 break-words">
+                                {person.name}
+                                {inactiveIds.includes(person.id) && (
+                                    <span className="block text-sm font-medium text-red-700">Está inactivo</span>
+                                )}
+                            </span>
                             <ArrowLeftRight size={14} aria-hidden="true" className="shrink-0 text-zinc-400" />
                         </button>
                     </li>
@@ -38,6 +43,7 @@ Team.propTypes = {
     label: PropTypes.string.isRequired,
     people: PropTypes.array.isRequired,
     missing: PropTypes.number.isRequired,
+    inactiveIds: PropTypes.array.isRequired,
     onChange: PropTypes.func.isRequired,
 };
 
@@ -48,7 +54,7 @@ const getMassColor = (mass) => {
 };
 
 /** Una misa con su equipo. Al tocar un nombre se cambia por otra persona. */
-export const MassCard = ({ mass, repeated, onChangeMember, onConvert, onRemove }) => (
+export const MassCard = ({ mass, repeated, inactiveIds, onChangeMember, onConvert, onRemove }) => (
     <li
         data-liturgy={getMassColor(mass)}
         className={`flex gap-4 rounded-xl border p-4 ${mass.isSpecial ? 'border-brand-200 bg-brand-50' : 'border-zinc-200 bg-white'}`}
@@ -91,8 +97,8 @@ export const MassCard = ({ mass, repeated, onChangeMember, onConvert, onRemove }
                 </p>
             ) : (
                 <div className="mt-1 grid gap-x-4 gap-y-2 min-[420px]:grid-cols-2">
-                    <Team label="Mayores" people={mass.adultsTeam} missing={mass.missingAdults} onChange={(person) => onChangeMember({ mass, person, isAdult: true })} />
-                    <Team label="Menores" people={mass.minorsTeam} missing={mass.missingMinors} onChange={(person) => onChangeMember({ mass, person, isAdult: false })} />
+                    <Team label="Mayores" people={mass.adultsTeam} missing={mass.missingAdults} inactiveIds={inactiveIds} onChange={(person) => onChangeMember({ mass, person, isAdult: true })} />
+                    <Team label="Menores" people={mass.minorsTeam} missing={mass.missingMinors} inactiveIds={inactiveIds} onChange={(person) => onChangeMember({ mass, person, isAdult: false })} />
                 </div>
             )}
 
@@ -108,6 +114,7 @@ export const MassCard = ({ mass, repeated, onChangeMember, onConvert, onRemove }
 MassCard.propTypes = {
     mass: PropTypes.object.isRequired,
     repeated: PropTypes.array.isRequired,
+    inactiveIds: PropTypes.array.isRequired, // de esta misa, quienes ya no sirven
     onChangeMember: PropTypes.func.isRequired,
     onConvert: PropTypes.func.isRequired,
     onRemove: PropTypes.func.isRequired,

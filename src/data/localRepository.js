@@ -44,10 +44,12 @@ export const createLocalRepository = (storage) => {
         // ─── Acólitos ────────────────────────────────────────────────────────
         listAcolytes: async () => readAcolytes(),
 
-        addAcolytes: async (acolytes) => write(KEYS.acolytes, [...readAcolytes(), ...acolytes]),
-
-        updateAcolyte: async (acolyte) =>
-            write(KEYS.acolytes, readAcolytes().map((a) => (a.id === acolyte.id ? acolyte : a))),
+        /** Añade a los nuevos y actualiza a los que ya existen, según su ID */
+        saveAcolytes: async (acolytes) => {
+            const byId = new Map(readAcolytes().map((a) => [a.id, a]));
+            acolytes.forEach((a) => byId.set(a.id, a));
+            write(KEYS.acolytes, [...byId.values()]);
+        },
 
         deleteAcolyte: async (id) => write(KEYS.acolytes, readAcolytes().filter((a) => a.id !== id)),
 

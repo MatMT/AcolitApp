@@ -5,7 +5,7 @@ import { useScheduleStore } from '../store/useScheduleStore';
 
 /** Elección manual, opcional, del equipo del primer domingo */
 export const FirstTeam = () => {
-    const { acolytes } = useAcolyteStore();
+    const acolytes = useAcolyteStore((state) => state.acolytes).filter((a) => a.active);
     const { adults, minors, initialTeam, updateSettings } = useScheduleStore();
 
     const chosen = initialTeam.map((id) => acolytes.find((a) => a.id === id)).filter(Boolean);

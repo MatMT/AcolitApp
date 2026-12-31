@@ -13,7 +13,7 @@ Otros comandos: `npm run build`, `npm run lint` y `node src/services/verify-algo
 
 ## Uso
 
-- **Acólitos**: añade a cada persona como mayor o menor, o importa la lista en CSV.
+- **Acólitos**: añade a cada persona como mayor o menor, importa la lista o comparte el formulario de registro.
 - **Planificar**: elige meses, mayores y menores por misa, genera un borrador y confírmalo.
 - **Calendario**: las misas confirmadas, mes a mes. Desde aquí se añaden misas y se exporta.
 - **Resumen**: cuántas veces sirve cada quien.
@@ -48,16 +48,29 @@ Quien se incorpora, o cambia de categoría, parte de la media de su grupo para n
 que sirven todos cuentan como turno, pero no influyen en el reparto. Si falta gente de una categoría, se puede cubrir
 con la otra o dejar el puesto libre.
 
-## Lista en CSV
+## Acólitos
+
+Cada persona tiene categoría, estado (activo o inactivo), la fecha desde la que sirve y la de su última actualización.
+Los inactivos conservan su historial, pero no entran en los repartos nuevos. Al volver, parten de la media de su grupo.
+
+### Formulario de registro
+
+El propio acólito puede llenar sus datos en el dispositivo de quien administra, o en su teléfono con un enlace
+(`#registro`). En el segundo caso no se guarda nada en un servidor: el formulario prepara un mensaje con otro enlace
+(`#alta?…`) y, al abrirlo, quien administra revisa los datos y los añade.
+
+### Importar una lista
+
+Desde un archivo CSV o pegada desde Excel. Quien ya está en la lista, por nombre, se actualiza.
 
 ```csv
-Nombre,Apellido,Clasificación
-Juan,Pérez,Mayor
+Nombre,Apellido,Clasificación,Estado,Sirve desde
+Juan,Pérez,Mayor,Activo,2025-03-09
 María,González,Menor
 ```
 
-La clasificación acepta Mayor, Adulto o A, y Menor, Niño, N o M. Hay una lista de prueba en
-[`ejemplo_acolitos.csv`](./ejemplo_acolitos.csv).
+La clasificación acepta Mayor, Adulto o A, y Menor, Niño, N o M. El estado y la fecha son opcionales. Hay una lista de
+prueba en [`ejemplo_acolitos.csv`](./ejemplo_acolitos.csv).
 
 ## Color litúrgico
 
