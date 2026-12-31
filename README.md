@@ -15,6 +15,7 @@ Otros comandos: `npm run build`, `npm run lint` y `node src/services/verify-algo
 
 - **Acólitos**: añade a cada persona como mayor o menor, importa la lista o comparte el formulario de registro.
 - **Planificar**: elige meses, mayores y menores por misa, genera un borrador y confírmalo.
+  Los ajustes no cambian lo ya confirmado; si no coinciden, se puede rehacer desde mañana, sin tocar lo pasado.
 - **Calendario**: las misas confirmadas, mes a mes. Desde aquí se añaden misas y se exporta.
 - **Resumen**: cuántas veces sirve cada quien.
 
@@ -84,6 +85,16 @@ prueba en [`ejemplo_acolitos.csv`](./ejemplo_acolitos.csv).
 El tema de la app sigue el color litúrgico de hoy, y cada misa muestra el suyo. El blanco se representa en dorado para
 que se lea. Se calcula en `src/services/liturgy.js` para cualquier año, según el calendario romano general, con
 Epifanía, Ascensión y Corpus Christi en domingo. No incluye fiestas propias de cada diócesis o parroquia.
+
+## Publicación
+
+Al compartir el enlace por WhatsApp o redes se muestran un título, una descripción y una imagen (`index.html` y
+`public/og-image.png`). La imagen necesita la dirección pública de la app: Vercel y Netlify la dan solos al compilar; en
+otro servicio, indícala con `SITE_URL`:
+
+```bash
+SITE_URL=https://tu-dominio.com npm run build
+```
 
 ## Datos
 

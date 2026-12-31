@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import PropTypes from 'prop-types';
-import { Plus, RefreshCw, Trash2, UserPlus, WandSparkles } from 'lucide-react';
+import { ChevronDown, Plus, RefreshCw, Trash2, UserPlus, WandSparkles } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { Stepper } from '../components/ui/fields';
 import { EmptyState, Panel, ViewHeader } from '../components/ui/layout';
@@ -9,9 +9,9 @@ import { MassForm } from '../components/MassForm';
 import { MassList } from '../components/MassList';
 import { useAcolyteStore } from '../store/useAcolyteStore';
 import { useScheduleStore } from '../store/useScheduleStore';
-import { getMasses, getMonths, getScheduleTitle } from '../services/scheduleModel';
+import { getMasses, getMonths, getScheduleTitle, getUpcomingSundays } from '../services/scheduleModel';
 import { getNextPeriod } from '../services/participationHistory';
-import { formatDate, formatMonth, getMonthKey } from '../services/dates';
+import { formatDate, formatMonth, getMonthKey, toDateKey } from '../services/dates';
 
 /** Avisa si con el directorio actual no se llenan los puestos */
 const getShortage = ({ adultsCount, minorsCount, adults, minors, fillShortage }) => {
@@ -26,10 +26,78 @@ const getShortage = ({ adultsCount, minorsCount, adults, minors, fillShortage })
     }`;
 };
 
+/** Ej.: "3 mayores y 1 menor" */
+const describeSeats = ({ adults, minors }) =>
+    [
+        adults > 0 && `${adults} ${adults === 1 ? 'mayor' : 'mayores'}`,
+        minors > 0 && `${minors} ${minors === 1 ? 'menor' : 'menores'}`,
+    ].filter(Boolean).join(' y ');
+
+/** Ajustes del reparto. `onChange` se llama con cada cambio ya aplicado. */
+const SettingFields = ({ hasMonths = true, onChange }) => {
+    const { scheduleMonths, adults, minors, fillShortage, updateSettings } = useScheduleStore();
+    const update = (changes) => {
+        updateSettings(changes);
+        onChange?.();
+    };
+    return (
+        <>
+            {hasMonths && <Stepper label="Meses" value={scheduleMonths} min={1} max={12} onChange={(value) => update({ scheduleMonths: value })} />}
+            <Stepper label="Mayores por misa" value={adults} min={minors === 0 ? 1 : 0} max={10} onChange={(value) => update({ adults: value })} />
+            <Stepper label="Menores por misa" value={minors} min={adults === 0 ? 1 : 0} max={10} onChange={(value) => update({ minors: value })} />
+            <label className="flex min-h-11 cursor-pointer items-center justify-between gap-4 text-sm font-semibold text-zinc-700">
+                Si falta gente, cubrir con la otra categoría
+                <input
+                    type="checkbox"
+                    checked={fillShortage}
+                    onChange={(e) => update({ fillShortage: e.target.checked })}
+                    className="h-6 w-6 shrink-0 accent-brand-700"
+                />
+            </label>
+        </>
+    );
+};
+
+SettingFields.propTypes = { hasMonths: PropTypes.bool, onChange: PropTypes.func };
+
+/** Los ajustes no cambian lo ya confirmado: si no coinciden, se avisa y se ofrece rehacerlo */
+const RedoNotice = () => {
+    const { schedules, adults, minors, redoSchedule } = useScheduleStore();
+    const today = toDateKey(new Date());
+    const isDifferent = (day) => !day.replaced && (day.adults !== adults || day.minors !== minors);
+    const schedule = schedules.find((s) => getUpcomingSundays(s, today).some(isDifferent));
+    if (!schedule) return null;
+
+    const sundays = getUpcomingSundays(schedule, today);
+    const format = (date) => formatDate(date, { day: 'numeric', month: 'long' });
+    return (
+        <Panel title="Ya tienes domingos confirmados">
+            <p className="text-sm text-zinc-700">
+                Del {format(sundays[0].date)} al {format(sundays.at(-1).date)} hay equipos de{' '}
+                {describeSeats(sundays.find(isDifferent))}. Tus ajustes ({describeSeats({ adults, minors })}) solo se usan
+                en calendarios nuevos.
+            </p>
+            <Button
+                variant="secondary"
+                icon={RefreshCw}
+                onClick={() => {
+                    redoSchedule(schedule);
+                    window.scrollTo(0, 0);
+                }}
+                className="mt-4 w-full"
+            >
+                Rehacer con {describeSeats({ adults, minors })}
+            </Button>
+            <p className="mt-2 text-sm text-zinc-600">
+                Cambiarán los equipos de esas fechas. Podrás revisarlos antes de confirmar.
+            </p>
+        </Panel>
+    );
+};
+
 const Settings = () => {
     useAcolyteStore(); // los turnos previstos dependen de quiénes están activos
-    const { schedules, scheduleMonths, adults, minors, fillShortage, updateSettings, getExpectedParticipations } =
-        useScheduleStore();
+    const { schedules, adults, minors, fillShortage, getExpectedParticipations } = useScheduleStore();
     const { startDate, lastConfirmedDate } = getNextPeriod(schedules);
     const expected = getExpectedParticipations();
     const shortage = getShortage({ ...expected, adults, minors, fillShortage });
@@ -37,18 +105,7 @@ const Settings = () => {
     return (
         <Panel>
             <div className="space-y-4">
-                <Stepper label="Meses" value={scheduleMonths} min={1} max={12} onChange={(value) => updateSettings({ scheduleMonths: value })} />
-                <Stepper label="Mayores por misa" value={adults} min={minors === 0 ? 1 : 0} max={10} onChange={(value) => updateSettings({ adults: value })} />
-                <Stepper label="Menores por misa" value={minors} min={adults === 0 ? 1 : 0} max={10} onChange={(value) => updateSettings({ minors: value })} />
-                <label className="flex min-h-11 cursor-pointer items-center justify-between gap-4 text-sm font-semibold text-zinc-700">
-                    Si falta gente, cubrir con la otra categoría
-                    <input
-                        type="checkbox"
-                        checked={fillShortage}
-                        onChange={(e) => updateSettings({ fillShortage: e.target.checked })}
-                        className="h-6 w-6 shrink-0 accent-brand-700"
-                    />
-                </label>
+                <SettingFields />
                 <hr className="border-zinc-200" />
                 <FirstTeam />
                 <hr className="border-zinc-200" />
@@ -66,9 +123,12 @@ const Settings = () => {
 };
 
 const Draft = ({ onConfirmed }) => {
-    const { draft, generateDraft, discardDraft, confirmDraft } = useScheduleStore();
+    const { draft, adults, minors, generateDraft, discardDraft, confirmDraft } = useScheduleStore();
     const [isAdding, setIsAdding] = useState(false);
-    const masses = getMasses(draft);
+    const isRedo = Boolean(draft.replaces);
+    const today = toDateKey(new Date());
+    const allMasses = getMasses(draft);
+    const masses = allMasses.filter((mass) => !isRedo || mass.date > today);
 
     const handleConfirm = async () => {
         if (await confirmDraft()) onConfirmed();
@@ -79,7 +139,24 @@ const Draft = ({ onConfirmed }) => {
             <ViewHeader title="Borrador">
                 <Button variant="secondary" icon={Plus} onClick={() => setIsAdding(true)}>Misa</Button>
             </ViewHeader>
-            <p className="-mt-3 mb-5 text-sm text-zinc-600">{getScheduleTitle(draft)}. Revísalo antes de confirmar.</p>
+            <p className="-mt-3 mb-5 text-sm text-zinc-600">
+                {getScheduleTitle(draft)}. Revísalo antes de confirmar.
+                {isRedo && ' Sustituirá al calendario confirmado; lo que ya pasó no cambia.'}
+            </p>
+
+            <details className="group mb-6 rounded-xl border border-zinc-200 bg-white px-4">
+                <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 text-sm font-semibold text-zinc-700 [&::-webkit-details-marker]:hidden">
+                    Equipos de {describeSeats({ adults, minors })}
+                    <span className="flex items-center gap-1 text-brand-700">
+                        Cambiar
+                        <ChevronDown size={20} aria-hidden="true" className="transition-transform group-open:rotate-180" />
+                    </span>
+                </summary>
+                <div className="space-y-4 border-t border-zinc-200 py-4">
+                    <SettingFields hasMonths={!isRedo} onChange={generateDraft} />
+                    <p className="text-sm text-zinc-600">Cada cambio genera otra propuesta.</p>
+                </div>
+            </details>
 
             <div className="space-y-8 pb-24">
                 {getMonths(masses).map((month) => (
@@ -87,7 +164,7 @@ const Draft = ({ onConfirmed }) => {
                         <h2 className="mb-3 font-bold">{formatMonth(month)}</h2>
                         <MassList
                             masses={masses.filter((mass) => getMonthKey(mass.date) === month)}
-                            allMasses={masses}
+                            allMasses={allMasses}
                             schedules={[draft]}
                         />
                     </section>
@@ -133,6 +210,7 @@ export const PlanView = ({ onConfirmed, onAddPeople }) => {
             ) : (
                 <div className="space-y-4">
                     <Settings />
+                    <RedoNotice />
                     <Button
                         icon={WandSparkles}
                         onClick={() => {

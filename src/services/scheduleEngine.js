@@ -80,6 +80,7 @@ export const addCommitments = (people, days) => {
 
 /**
  * Genera las misas de un período: todos los domingos más las misas especiales ya añadidas.
+ * @param {string} params.endDate - Último día del período; sin indicarlo, se cuentan `months` meses
  * @param {Array} params.initialTeam - IDs fijados para el primer domingo (opcional)
  * @param {Array} params.specials - Misas añadidas o domingos convertidos, a los que se busca equipo
  * @returns {Array} Misas en orden cronológico
@@ -88,13 +89,14 @@ export const generateDays = ({
     people,
     startDate,
     months,
+    endDate = addMonths(startDate, months),
     adults,
     minors,
     initialTeam = [],
     specials = [],
     fillShortage = true,
 }) => {
-    const sundays = getSundays(startDate, addMonths(startDate, months));
+    const sundays = getSundays(startDate, endDate);
     if (sundays.length === 0) return [];
 
     const added = specials.filter((day) => day.added);

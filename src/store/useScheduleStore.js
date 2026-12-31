@@ -15,7 +15,16 @@ import {
     rankForDate,
 } from '../services/scheduleEngine';
 import { calculateHistory, getNextPeriod } from '../services/participationHistory';
-import { createSchedule, insertDay, normalizeSchedule, removeDay, replaceMember } from '../services/scheduleModel';
+import {
+    createRedo,
+    createSchedule,
+    getUpcomingSundays,
+    insertDay,
+    normalizeSchedule,
+    removeDay,
+    replaceMember,
+} from '../services/scheduleModel';
+import { addDays, toDateKey } from '../services/dates';
 
 const DEFAULT_SETTINGS = {
     scheduleMonths: 3,
@@ -39,11 +48,14 @@ const readSettings = ({ adultRatio, ...saved }) => {
 /** Quienes entran en el reparto. Los inactivos no figuran en los calendarios nuevos. */
 const getAcolytes = () => useAcolyteStore.getState().acolytes.filter((a) => a.active);
 
+/** Un borrador que rehace un calendario deja de valer si ese calendario cambia */
+const dropRedo = (draft, scheduleId) => (draft?.replaces === scheduleId ? null : draft);
+
 export const useScheduleStore = create((set, get) => ({
     // ─── State ───────────────────────────────────────────────────────────────
     ...DEFAULT_SETTINGS,
     initialParticipations: [], // contadores heredados de versiones antiguas
-    draft: null,               // calendario generado sin confirmar
+    draft: null,               // calendario generado sin confirmar, o que rehace uno confirmado
     schedules: [],             // calendarios confirmados
 
     /** Carga la configuración y los calendarios guardados */
@@ -81,9 +93,12 @@ export const useScheduleStore = create((set, get) => ({
 
     // ─── Borrador ────────────────────────────────────────────────────────────
 
-    /** Genera un borrador nuevo y conserva las misas especiales que tuviera el anterior */
+    /** Genera un borrador con los ajustes actuales y conserva las misas especiales que tuviera el anterior */
     generateDraft: () => {
         const { draft, schedules, scheduleMonths, adults, minors, initialTeam, fillShortage, getHistory } = get();
+        const replaced = schedules.find((s) => s.id === draft?.replaces);
+        if (replaced) return get().redoSchedule(replaced, draft);
+
         const acolytes = getAcolytes();
         const days = generateDays({
             people: getHistory(acolytes),
@@ -98,14 +113,43 @@ export const useScheduleStore = create((set, get) => ({
         set({ draft: createSchedule({ acolytes, days }) });
     },
 
+    /**
+     * Prepara un borrador que rehace, con los ajustes actuales, lo que falta de un calendario confirmado.
+     * @param {Object} source - De dónde salen las misas especiales: el propio calendario o el borrador anterior
+     */
+    redoSchedule: (schedule, source = schedule) => {
+        const { schedules, adults, minors, fillShortage, getHistory } = get();
+        const acolytes = getAcolytes();
+        const today = toDateKey(new Date());
+        const days = generateDays({
+            people: addCommitments(
+                getHistory(acolytes, schedules.filter((s) => s.id !== schedule.id)),
+                schedule.days.filter((day) => day.date <= today)
+            ),
+            startDate: addDays(today, 1),
+            endDate: getUpcomingSundays(schedule, today).at(-1).date,
+            adults,
+            minors,
+            fillShortage,
+            specials: source.days.filter((day) => day.date > today && (day.added || day.replaced)),
+        });
+        set({ draft: normalizeSchedule(createRedo({ schedule, days, acolytes, today })) });
+    },
+
     discardDraft: () => set({ draft: null }),
 
     /** Guarda el borrador como calendario definitivo. Devuelve si se pudo guardar. */
     confirmDraft: async () => {
-        const { draft } = get();
-        const schedule = { ...draft, createdAt: new Date().toISOString() };
+        const { replaces, ...draft } = get().draft;
+        const schedule = replaces
+            ? { ...draft, id: replaces }
+            : { ...draft, createdAt: new Date().toISOString() };
         if (!(await trySave(() => repository.saveSchedule(schedule)))) return false;
-        set((state) => ({ schedules: [...state.schedules, schedule], draft: null }));
+        set((state) => ({
+            schedules: [...state.schedules.filter((s) => s.id !== schedule.id), schedule],
+            draft: null,
+        }));
+        if (replaces) return true;
         // La asignación manual era para el primer domingo de este calendario
         await get().updateSettings({ initialTeam: [] });
         return true;
@@ -121,14 +165,20 @@ export const useScheduleStore = create((set, get) => ({
         }
         const saved = await trySave(() => repository.saveSchedule(schedule));
         if (saved) {
-            set((state) => ({ schedules: state.schedules.map((s) => (s.id === schedule.id ? schedule : s)) }));
+            set((state) => ({
+                schedules: state.schedules.map((s) => (s.id === schedule.id ? schedule : s)),
+                draft: dropRedo(state.draft, schedule.id),
+            }));
         }
         return saved;
     },
 
     deleteSchedule: async (id) => {
         if (!(await trySave(() => repository.deleteSchedule(id)))) return;
-        set((state) => ({ schedules: state.schedules.filter((s) => s.id !== id) }));
+        set((state) => ({
+            schedules: state.schedules.filter((s) => s.id !== id),
+            draft: dropRedo(state.draft, id),
+        }));
     },
 
     /** Situación de cada acólito como si una misa del calendario no existiera */
@@ -137,7 +187,7 @@ export const useScheduleStore = create((set, get) => ({
         const acolytes = getAcolytes();
         const without = { ...schedule, days: schedule.days.filter((day) => day.id !== dayId) };
         return draft?.id === schedule.id
-            ? addCommitments(getHistory(acolytes), without.days)
+            ? addCommitments(getHistory(acolytes, schedules.filter((s) => s.id !== draft.replaces)), without.days)
             : getHistory(acolytes, schedules.map((s) => (s.id === schedule.id ? without : s)));
     },
 
@@ -197,7 +247,10 @@ useAcolyteStore.subscribe(({ acolytes }) => {
     const { draft } = useScheduleStore.getState();
     if (!draft) return;
     const byId = new Map(acolytes.filter((a) => a.active).map((a) => [a.id, a]));
-    if (draft.participants.some((p) => byId.get(p.id)?.isAdult !== p.isAdult)) {
+    const today = toDateKey(new Date());
+    const assigned = new Set(draft.days.filter((day) => day.date >= today).flatMap((day) => day.acolyteIds));
+    // Lo ya pasado, en un borrador que rehace un calendario, no depende del directorio actual
+    if (draft.participants.some((p) => (assigned.has(p.id) || !draft.replaces) && byId.get(p.id)?.isAdult !== p.isAdult)) {
         useScheduleStore.setState({ draft: null });
     }
 });

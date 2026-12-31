@@ -16,7 +16,7 @@
 
 import { addCommitments, generateDays, pickTeam, rankForDate } from './scheduleEngine.js';
 import { calculateHistory, getNextPeriod } from './participationHistory.js';
-import { createExportScope, createSchedule, getAllMasses, insertDay, normalizeSchedule, removeDay, replaceMember } from './scheduleModel.js';
+import { createExportScope, createRedo, createSchedule, getUpcomingSundays, getAllMasses, insertDay, normalizeSchedule, removeDay, replaceMember } from './scheduleModel.js';
 import { changeAcolyte, createAcolyte, formatList, getRequestLink, normalizeAcolyte, parseList, parseRequest } from './acolyteModel.js';
 import { createCalendarLayout, PAGE_WIDTH } from './calendarLayout.js';
 import { getPersonColors, PALETTE } from './personColors.js';
@@ -314,6 +314,27 @@ console.log('\n6. Cambiar a una persona\n');
         const filled = replaceMember({ schedule: vacant, dayId: day.id, person: newcomer });
         assert(find(filled).missingAdults === 0 && find(filled).team.every(Boolean), 'No se ocupa');
         assert(turns(filled, 'a9', [...ALL, newcomer]) === 1, 'No cuenta el turno');
+    });
+}
+
+{
+    test('Rehacer un calendario cambia los puestos de lo que falta y conserva lo pasado', () => {
+        const [base] = confirmNext([], { adults: 2, minors: 2 });
+        const today = base.days[3].date;
+        const past = base.days.filter((d) => d.date <= today);
+        const upcoming = getUpcomingSundays(base, today);
+        const days = generateDays({
+            people: addCommitments(history([]), past),
+            startDate: addDays(today, 1),
+            endDate: upcoming.at(-1).date,
+            adults: 3,
+            minors: 1,
+        });
+        const redo = createRedo({ schedule: base, days, acolytes: ALL, today });
+        assert(redo.replaces === base.id && redo.days.length === base.days.length, 'Faltan o sobran misas');
+        assert(JSON.stringify(redo.days.slice(0, past.length)) === JSON.stringify(past), 'Cambia lo pasado');
+        assert(redo.days.slice(past.length).every((d) => countAdults(d) === 3 && d.acolyteIds.length === 4), 'No usa los nuevos puestos');
+        assertNoConsecutive(redo.days);
     });
 }
 

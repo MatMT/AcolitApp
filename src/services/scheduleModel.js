@@ -130,6 +130,22 @@ export const replaceMember = ({ schedule, dayId, outId, person }) => ({
     }),
 });
 
+/** Domingos de un calendario que todavía se pueden rehacer: los posteriores a hoy */
+export const getUpcomingSundays = ({ days }, today) =>
+    days.filter((day) => !day.added && day.date > today).sort(byDateAndTime);
+
+/**
+ * Borrador que rehace lo que falta de un calendario confirmado. Lo ya pasado no cambia.
+ * `replaces` es el calendario al que sustituirá cuando se confirme.
+ */
+export const createRedo = ({ schedule, days, acolytes, today }) => ({
+    id: createId(),
+    replaces: schedule.id,
+    createdAt: schedule.createdAt,
+    participants: addParticipants(schedule.participants, acolytes),
+    days: [...schedule.days.filter((day) => day.date <= today), ...days],
+});
+
 /** Quita una misa añadida, o devuelve un domingo convertido a como estaba */
 export const removeDay = (schedule, dayId) => ({
     ...schedule,
