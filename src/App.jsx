@@ -1,90 +1,97 @@
-import { useEffect } from 'react';
-import { AcolyteForm } from './components/AcolyteForm';
-import { AcolyteList } from './components/AcolyteList';
-import { ScheduleGenerator } from './components/ScheduleGenerator';
-import { StatsCard } from './components/StatsCard';
-import { CalendarPreview } from './components/CalendarPreview';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from './components/ui/tabs';
+import { useEffect, useState } from 'react';
+import { CalendarDays, ChartNoAxesColumn, Users, WandSparkles, X } from 'lucide-react';
+import { IconButton } from './components/ui/Button';
+import { LiturgyLabel } from './components/LiturgyLabel';
+import { CalendarView } from './views/CalendarView';
+import { PeopleView } from './views/PeopleView';
+import { PlanView } from './views/PlanView';
+import { SummaryView } from './views/SummaryView';
 import { useAcolyteStore } from './store/useAcolyteStore';
 import { useScheduleStore } from './store/useScheduleStore';
+import { useStorageStore } from './store/useStorageStore';
+import { applyTheme, useToday } from './theme';
+
+const TABS = [
+    { id: 'calendar', label: 'Calendario', icon: CalendarDays },
+    { id: 'plan', label: 'Planificar', icon: WandSparkles },
+    { id: 'people', label: 'Acólitos', icon: Users },
+    { id: 'summary', label: 'Resumen', icon: ChartNoAxesColumn },
+];
 
 const App = () => {
-    const { acolytes } = useAcolyteStore();
-    const { syncHistoryWithAcolytes } = useScheduleStore();
+    const loadAcolytes = useAcolyteStore((state) => state.load);
+    const loadSchedules = useScheduleStore((state) => state.load);
+    const { status, setStatus, saveFailed, dismissSaveError } = useStorageStore();
+    const [tab, setTab] = useState('calendar');
+    const today = useToday();
 
-    // Sincronizar el historial de participaciones cuando cambia la lista de acólitos
+    useEffect(() => applyTheme(today), [today]);
+
     useEffect(() => {
-        syncHistoryWithAcolytes(acolytes);
-    }, [acolytes]);
+        Promise.all([loadAcolytes(), loadSchedules()])
+            .then(() => setStatus('ready'))
+            .catch((error) => {
+                console.error('No se pudieron cargar los datos:', error);
+                setStatus('error');
+            });
+    }, [loadAcolytes, loadSchedules, setStatus]);
+
+    if (status === 'loading') return null;
+
+    if (status === 'error') {
+        return (
+            <p role="alert" className="mx-auto max-w-sm p-6 pt-24 text-center">
+                No se pudieron leer los datos guardados en este navegador. No se ha modificado nada; recarga la página
+                para intentarlo de nuevo.
+            </p>
+        );
+    }
+
+    const goTo = (id) => {
+        setTab(id);
+        window.scrollTo(0, 0);
+    };
 
     return (
-        <div className="min-h-screen bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50 py-8 text-slate-800 font-sans selection:bg-indigo-200 selection:text-indigo-900">
-            <div className="container mx-auto px-4 max-w-5xl">
-                <div className="text-center mb-10">
-                    <h1 className="text-4xl md:text-5xl font-extrabold tracking-tight mb-3 text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 to-purple-600">
-                        Programador de Acólitos
-                    </h1>
-                    <p className="text-lg text-slate-600 font-medium">
-                        Sistema automatizado de asignaciones equilibradas
-                    </p>
-                    <div className="mt-4 inline-flex items-center justify-center space-x-2 bg-white/60 backdrop-blur-sm px-4 py-1.5 rounded-full shadow-sm border border-slate-200/60">
-                        <span className="text-sm text-slate-500">Desarrollado por</span>
-                        <span className="font-semibold text-slate-700">Mateo Elías</span>
+        <div className="md:pl-56">
+            {/* Barra inferior en móvil, lateral en escritorio */}
+            <nav
+                aria-label="Secciones"
+                className="pb-safe fixed inset-x-0 bottom-0 z-20 border-t border-zinc-200 bg-white md:inset-y-0 md:right-auto md:w-56 md:border-r md:border-t-0 md:p-4"
+            >
+                <p className="hidden px-3 pb-6 pt-2 text-xl font-bold text-brand-700 md:block">AcolitApp</p>
+                <ul className="flex md:flex-col md:gap-1">
+                    {TABS.map(({ id, label, icon: Icon }) => (
+                        <li key={id} className="flex-1">
+                            <button
+                                type="button"
+                                aria-current={tab === id ? 'page' : undefined}
+                                onClick={() => goTo(id)}
+                                className={`flex h-16 w-full flex-col items-center justify-center gap-1 text-xs font-semibold -outline-offset-2 md:h-11 md:flex-row md:justify-start md:gap-3 md:rounded-lg md:px-3 md:text-sm ${
+                                    tab === id ? 'text-brand-700 md:bg-brand-50' : 'text-zinc-600 hover:text-zinc-900'
+                                }`}
+                            >
+                                <Icon size={22} strokeWidth={tab === id ? 2.4 : 1.8} aria-hidden="true" />
+                                {label}
+                            </button>
+                        </li>
+                    ))}
+                </ul>
+            </nav>
+
+            <main className="mx-auto max-w-3xl px-4 pb-28 pt-5 md:pb-12 md:pt-10">
+                {saveFailed && (
+                    <div role="alert" className="mb-5 flex items-center justify-between gap-2 rounded-lg bg-red-50 py-1 pl-4 pr-1 text-sm font-medium text-red-800">
+                        No se pudo guardar el último cambio en este navegador. Inténtalo de nuevo.
+                        <IconButton icon={X} label="Cerrar aviso" onClick={dismissSaveError} className="text-red-800 hover:bg-red-100" />
                     </div>
-                </div>
-
-                <Tabs defaultValue="acolytes" className="flex flex-col md:flex-row gap-6">
-                    {/* Navegación lateral */}
-                    <div className="w-full md:w-64 shrink-0">
-                        <div className="sticky top-8">
-                            <TabsList className="w-full">
-                                <TabsTrigger value="acolytes" className="w-full flex items-center gap-3">
-                                    <span className="text-xl">👥</span>
-                                    <span>Directorio</span>
-                                </TabsTrigger>
-                                <TabsTrigger value="export" className="w-full flex items-center gap-3" disabled={acolytes.length === 0}>
-                                    <span className="text-xl">💾</span>
-                                    <span>Exportar</span>
-                                </TabsTrigger>
-                                <TabsTrigger value="stats" className="w-full flex items-center gap-3" disabled={acolytes.length === 0}>
-                                    <span className="text-xl">📊</span>
-                                    <span>Estadísticas</span>
-                                </TabsTrigger>
-                            </TabsList>
-
-                            {acolytes.length === 0 && (
-                                <div className="mt-6 p-4 bg-indigo-50/80 border border-indigo-200/60 rounded-xl text-indigo-800 text-sm font-medium shadow-sm">
-                                    👆 Agrega acólitos en el directorio para habilitar las demás opciones.
-                                </div>
-                            )}
-                        </div>
-                    </div>
-
-                    {/* Contenido principal */}
-                    <div className="flex-1 min-w-0">
-                        <TabsContent value="acolytes" className="transition-all">
-                            <AcolyteForm />
-                            <AcolyteList />
-                        </TabsContent>
-
-                        {acolytes.length > 0 && (
-                            <>
-                                <TabsContent value="stats" className="transition-all">
-                                    <StatsCard />
-                                </TabsContent>
-
-                                <TabsContent value="preview" className="transition-all">
-                                    <CalendarPreview />
-                                </TabsContent>
-
-                                <TabsContent value="export" className="transition-all">
-                                    <ScheduleGenerator />
-                                </TabsContent>
-                            </>
-                        )}
-                    </div>
-                </Tabs>
-            </div>
+                )}
+                <LiturgyLabel date={today} prefix="Hoy" className="mb-3" />
+                {tab === 'calendar' && <CalendarView onPlan={() => goTo('plan')} />}
+                {tab === 'plan' && <PlanView onConfirmed={() => goTo('calendar')} onAddPeople={() => goTo('people')} />}
+                {tab === 'people' && <PeopleView />}
+                {tab === 'summary' && <SummaryView />}
+            </main>
         </div>
     );
 };

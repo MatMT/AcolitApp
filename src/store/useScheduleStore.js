@@ -1,129 +1,200 @@
 /**
  * useScheduleStore.js
- * Store Zustand para la configuración del calendario y el historial de participaciones.
- * Llama a scheduleEngine.js para la lógica pura y exportService.js para los archivos.
+ * Store Zustand para la configuración, el borrador y los calendarios confirmados.
  */
 
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
-import { generateSchedule, calculateExpectedParticipations } from '../services/scheduleEngine';
+import { repository } from '../data';
+import { useAcolyteStore } from './useAcolyteStore';
+import { trySave } from './useStorageStore';
 import {
-    exportCalendarExcel,
-    exportCalendarPDF,
-    exportReportPDF,
-    exportReportExcel,
-} from '../services/exportService';
+    addCommitments,
+    calculateExpectedParticipations,
+    generateDays,
+    pickTeam,
+    rankForDate,
+} from '../services/scheduleEngine';
+import { calculateHistory, getNextPeriod } from '../services/participationHistory';
+import { createSchedule, insertDay, normalizeSchedule, removeDay, replaceMember } from '../services/scheduleModel';
 
-export const useScheduleStore = create(
-    persist(
-        (set, get) => ({
-            // ─── State ───────────────────────────────────────────────────────────
-            scheduleMonths: 3,
-            adultRatio: 2,
-            initialTeam: [],          // IDs del equipo del primer domingo
-            participationHistory: [], // historial de participaciones por acólito
+const DEFAULT_SETTINGS = {
+    scheduleMonths: 3,
+    adults: 2,          // mayores por misa
+    minors: 2,          // menores por misa
+    fillShortage: true, // cubrir con la otra categoría si falta gente
+    initialTeam: [],    // IDs fijados para el primer domingo
+    countSince: null,   // último reinicio de participaciones
+};
 
-            // ─── Setters simples ─────────────────────────────────────────────────
-            setScheduleMonths: (months) => set({ scheduleMonths: months }),
-            setAdultRatio: (ratio) => set({ adultRatio: ratio }),
-            setInitialTeam: (team) => set({ initialTeam: team }),
+/** Antes solo se guardaba `adultRatio`, sobre equipos siempre de 4 */
+const readSettings = ({ adultRatio, ...saved }) => {
+    const migrated = Number.isInteger(adultRatio) ? { adults: adultRatio, minors: 4 - adultRatio } : {};
+    const candidates = { ...migrated, ...saved };
+    return Object.fromEntries(
+        Object.entries(DEFAULT_SETTINGS).map(([key, fallback]) => [key, candidates[key] ?? fallback])
+    );
+};
 
-            // ─── Sincronización con la lista de acólitos ─────────────────────────
-            /**
-             * Sincroniza participationHistory con el array de acólitos actual.
-             * Se llama desde los componentes cuando la lista de acólitos cambia.
-             */
-            syncHistoryWithAcolytes: (acolytes) => {
-                const sanitize = (v) => {
-                    if (!Number.isFinite(v) || Number.isNaN(v) || v < 0 || v > 1000) return 0;
-                    return Math.floor(v);
-                };
+const getAcolytes = () => useAcolyteStore.getState().acolytes;
 
-                const { participationHistory } = get();
-                const updated = acolytes.map((acolyte) => {
-                    const existing = participationHistory.find((p) => p.id === acolyte.id);
-                    return existing
-                        ? {
-                            ...existing,
-                            name: acolyte.name,
-                            isAdult: acolyte.isAdult,
-                            participations: sanitize(existing.participations),
-                            lastMonthParticipations: sanitize(existing.lastMonthParticipations),
-                            lastServedDate: existing.lastServedDate || null,
-                        }
-                        : {
-                            id: acolyte.id,
-                            name: acolyte.name,
-                            isAdult: acolyte.isAdult,
-                            participations: 0,
-                            lastMonthParticipations: 0,
-                            lastServedDate: null,
-                        };
-                });
+export const useScheduleStore = create((set, get) => ({
+    // ─── State ───────────────────────────────────────────────────────────────
+    ...DEFAULT_SETTINGS,
+    initialParticipations: [], // contadores heredados de versiones antiguas
+    draft: null,               // calendario generado sin confirmar
+    schedules: [],             // calendarios confirmados
 
-                set({ participationHistory: updated });
-            },
+    /** Carga la configuración y los calendarios guardados */
+    load: async () => {
+        const [settings, initialParticipations, schedules] = await Promise.all([
+            repository.getSettings(),
+            repository.listInitialParticipations(),
+            repository.listSchedules(),
+        ]);
+        set({ ...readSettings(settings), initialParticipations, schedules: schedules.map(normalizeSchedule) });
+    },
 
-            // ─── Acciones ────────────────────────────────────────────────────────
+    updateSettings: (changes) => {
+        set(changes);
+        return trySave(() => repository.saveSettings(changes));
+    },
 
-            /** Resetea los contadores de participación (sin borrar los acólitos) */
-            resetParticipations: () => {
-                set((state) => ({
-                    participationHistory: state.participationHistory.map((p) => ({
-                        ...p,
-                        participations: 0,
-                        lastMonthParticipations: 0,
-                        lastServedDate: null,
-                    })),
-                }));
-            },
+    // ─── Historial ───────────────────────────────────────────────────────────
 
-            /** Limpia el historial completamente (se llama al limpiar todos los acólitos) */
-            clearHistory: () => set({ participationHistory: [], initialTeam: [] }),
+    /** Participaciones y carga de cada acólito según los calendarios confirmados */
+    getHistory: (acolytes, schedules = get().schedules) => {
+        const { initialParticipations, countSince } = get();
+        return calculateHistory({ acolytes, schedules, initialParticipations, countSince });
+    },
 
-            /**
-             * Genera el calendario en modo preview (no modifica el historial persistido).
-             * @returns {{ schedule, finalHistory }}
-             */
-            generatePreview: () => {
-                const { participationHistory, scheduleMonths, adultRatio, initialTeam } = get();
-                return generateSchedule({ participationHistory, months: scheduleMonths, adultRatio, initialTeam });
-            },
+    /** Empieza a contar de cero: los calendarios ya confirmados se conservan, pero dejan de sumar */
+    resetParticipations: () => get().updateSettings({ countSince: new Date().toISOString() }),
 
-            /** Exporta el calendario a Excel */
-            generateExcel: () => {
-                const { schedule, finalHistory } = get().generatePreview();
-                exportCalendarExcel({ schedule, finalHistory });
-            },
+    getExpectedParticipations: (acolytes) => {
+        const { schedules, scheduleMonths, adults, minors } = get();
+        const { startDate } = getNextPeriod(schedules);
+        return calculateExpectedParticipations({ acolytes, startDate, months: scheduleMonths, adults, minors });
+    },
 
-            /** Exporta el calendario a PDF */
-            generatePDF: () => {
-                const { scheduleMonths } = get();
-                const { schedule } = get().generatePreview();
-                exportCalendarPDF({ schedule, scheduleMonths });
-            },
+    // ─── Borrador ────────────────────────────────────────────────────────────
 
-            /** Exporta el reporte de participaciones a PDF */
-            generateReportPDF: () => {
-                const { finalHistory } = get().generatePreview();
-                exportReportPDF({ finalHistory });
-            },
+    /** Genera un borrador nuevo y conserva las misas especiales que tuviera el anterior */
+    generateDraft: () => {
+        const { draft, schedules, scheduleMonths, adults, minors, initialTeam, fillShortage, getHistory } = get();
+        const acolytes = getAcolytes();
+        const days = generateDays({
+            people: getHistory(acolytes),
+            startDate: getNextPeriod(schedules).startDate,
+            months: scheduleMonths,
+            adults,
+            minors,
+            initialTeam,
+            fillShortage,
+            specials: draft?.days.filter((day) => day.added || day.replaced) ?? [],
+        });
+        set({ draft: createSchedule({ acolytes, days }) });
+    },
 
-            /** Exporta el reporte de participaciones a Excel */
-            generateReportExcel: () => {
-                const { finalHistory } = get().generatePreview();
-                exportReportExcel({ finalHistory });
-            },
+    discardDraft: () => set({ draft: null }),
 
-            /** Calcula estadísticas de participación esperada */
-            getExpectedParticipations: (acolytes) => {
-                const { scheduleMonths, adultRatio } = get();
-                return calculateExpectedParticipations({ acolytes, months: scheduleMonths, adultRatio });
-            },
-        }),
-        {
-            name: 'participationHistory', // misma clave que antes — sin pérdida de datos
-            partialState: (state) => ({ participationHistory: state.participationHistory }),
+    /** Guarda el borrador como calendario definitivo. Devuelve si se pudo guardar. */
+    confirmDraft: async () => {
+        const { draft } = get();
+        const schedule = { ...draft, createdAt: new Date().toISOString() };
+        if (!(await trySave(() => repository.saveSchedule(schedule)))) return false;
+        set((state) => ({ schedules: [...state.schedules, schedule], draft: null }));
+        // La asignación manual era para el primer domingo de este calendario
+        await get().updateSettings({ initialTeam: [] });
+        return true;
+    },
+
+    // ─── Calendarios confirmados ─────────────────────────────────────────────
+
+    /** Guarda los cambios de un calendario, sea el borrador o uno confirmado */
+    updateSchedule: async (schedule) => {
+        if (get().draft?.id === schedule.id) {
+            set({ draft: schedule });
+            return true;
         }
-    )
-);
+        const saved = await trySave(() => repository.saveSchedule(schedule));
+        if (saved) {
+            set((state) => ({ schedules: state.schedules.map((s) => (s.id === schedule.id ? schedule : s)) }));
+        }
+        return saved;
+    },
+
+    deleteSchedule: async (id) => {
+        if (!(await trySave(() => repository.deleteSchedule(id)))) return;
+        set((state) => ({ schedules: state.schedules.filter((s) => s.id !== id) }));
+    },
+
+    /** Situación de cada acólito como si una misa del calendario no existiera */
+    getPeopleWithoutDay: (schedule, dayId) => {
+        const { draft, schedules, getHistory } = get();
+        const acolytes = getAcolytes();
+        const without = { ...schedule, days: schedule.days.filter((day) => day.id !== dayId) };
+        return draft?.id === schedule.id
+            ? addCommitments(getHistory(acolytes), without.days)
+            : getHistory(acolytes, schedules.map((s) => (s.id === schedule.id ? without : s)));
+    },
+
+    /**
+     * Añade una misa especial y le busca equipo, sin tocar el resto del calendario.
+     * @param {Object} schedule - Calendario en el que va (borrador o confirmado)
+     * @param {Object} mass - { date, time, type, title, everyone, adults, minors }
+     * @param {string} replacedId - Domingo que se convierte en esta misa (opcional)
+     */
+    addMass: ({ schedule, mass, replacedId }) => {
+        const { fillShortage, getPeopleWithoutDay, updateSchedule } = get();
+        const acolytes = getAcolytes();
+        const acolyteIds = mass.everyone
+            ? acolytes.map((a) => a.id)
+            : pickTeam({
+                  people: getPeopleWithoutDay(schedule, replacedId),
+                  date: mass.date,
+                  adults: mass.adults,
+                  minors: mass.minors,
+                  // Al convertir un domingo se respeta a quienes ya estaban avisados
+                  fixedIds: schedule.days.find((day) => day.id === replacedId)?.acolyteIds,
+                  fillShortage,
+              });
+        return updateSchedule(insertDay({ schedule, day: { ...mass, acolyteIds }, acolytes, replacedId }));
+    },
+
+    removeMass: (schedule, dayId) => get().updateSchedule(removeDay(schedule, dayId)),
+
+    /** Quiénes pueden entrar en una misa, de más a menos indicado según el reparto */
+    getCandidates: (schedule, mass) => {
+        const people = get()
+            .getPeopleWithoutDay(schedule, mass.id)
+            .filter((person) => !mass.acolyteIds.includes(person.id))
+            .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+        return rankForDate(people, mass.date);
+    },
+
+    /** Cambia a `outId` por `person` en una misa. Devuelve si se pudo guardar. */
+    changeMember: ({ schedule, dayId, outId, person }) =>
+        get().updateSchedule(replaceMember({ schedule, dayId, outId, person })),
+
+    /** Lleva una corrección de nombre a los calendarios en que aparece la persona */
+    renameParticipant: async (id, name) => {
+        const { draft, schedules, updateSchedule } = get();
+        const affected = [draft, ...schedules].filter((s) =>
+            s?.participants.some((p) => p.id === id && p.name !== name)
+        );
+        for (const schedule of affected) {
+            const participants = schedule.participants.map((p) => (p.id === id ? { ...p, name } : p));
+            await updateSchedule({ ...schedule, participants });
+        }
+    },
+}));
+
+// Si alguien del borrador se elimina o cambia de categoría, hay que volver a generarlo
+useAcolyteStore.subscribe(({ acolytes }) => {
+    const { draft } = useScheduleStore.getState();
+    if (!draft) return;
+    const byId = new Map(acolytes.map((a) => [a.id, a]));
+    if (draft.participants.some((p) => byId.get(p.id)?.isAdult !== p.isAdult)) {
+        useScheduleStore.setState({ draft: null });
+    }
+});

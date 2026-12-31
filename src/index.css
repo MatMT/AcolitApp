@@ -1,3 +1,75 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* Tonos de cada color litúrgico. El blanco se representa en dorado para que se lea. */
+@layer base {
+  :root,
+  [data-liturgy='green'] {
+    --brand-50: 234 243 238;
+    --brand-100: 211 230 218;
+    --brand-200: 169 205 183;
+    --brand-600: 31 107 72;
+    --brand-700: 24 86 58;
+    --brand-800: 18 67 45;
+  }
+
+  [data-liturgy='purple'] {
+    --brand-50: 244 239 250;
+    --brand-100: 230 220 245;
+    --brand-200: 205 185 234;
+    --brand-600: 107 63 160;
+    --brand-700: 86 49 132;
+    --brand-800: 67 37 103;
+  }
+
+  [data-liturgy='white'] {
+    --brand-50: 253 246 227;
+    --brand-100: 248 234 191;
+    --brand-200: 236 215 154;
+    --brand-600: 149 106 0;
+    --brand-700: 128 90 0;
+    --brand-800: 100 70 0;
+  }
+
+  [data-liturgy='red'] {
+    --brand-50: 253 239 238;
+    --brand-100: 250 219 217;
+    --brand-200: 240 181 178;
+    --brand-600: 179 38 43;
+    --brand-700: 150 25 31;
+    --brand-800: 117 19 24;
+  }
+
+  [data-liturgy='rose'] {
+    --brand-50: 253 239 244;
+    --brand-100: 250 221 231;
+    --brand-200: 242 184 203;
+    --brand-600: 178 63 105;
+    --brand-700: 152 48 86;
+    --brand-800: 120 36 67;
+  }
+}
+
+@layer base {
+  body {
+    @apply bg-zinc-50 text-zinc-900 antialiased;
+  }
+
+  /* 16px como mínimo: por debajo, iOS amplía la página al enfocar un campo */
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+
+  :focus-visible {
+    @apply outline outline-2 outline-offset-2 outline-brand-600;
+  }
+}
+
+@layer utilities {
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}

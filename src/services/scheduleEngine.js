@@ -1,191 +1,146 @@
 /**
  * scheduleEngine.js
- * Algoritmo puro de generación de calendario de acólitos.
- * Sin dependencias de React — completamente testeable de forma aislada.
+ * Algoritmo puro de asignación de acólitos. Sin dependencias de React.
+ *
+ * Trabaja con personas de la forma:
+ *   { id, isAdult, load, served: ['YYYY-MM-DD'] }
+ * donde `load` es la carga acumulada y `served` las fechas en que ya sirven.
  */
 
-/** Fisher-Yates shuffle — modifica y retorna una copia del array */
-const shuffle = (arr) => {
-    const a = [...arr];
-    for (let i = a.length - 1; i > 0; i--) {
+import { addMonths, daysBetween, getMonthKey, getSundays } from './dates.js';
+
+/** A partir de estos días sin servir, todos cuentan como igual de descansados */
+const FULL_REST_DAYS = 8;
+
+/** Fisher-Yates: devuelve una copia mezclada */
+const shuffle = (items) => {
+    const copy = [...items];
+    for (let i = copy.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
-        [a[i], a[j]] = [a[j], a[i]];
+        [copy[i], copy[j]] = [copy[j], copy[i]];
     }
-    return a;
+    return copy;
 };
 
 /**
- * Selecciona `needed` acólitos del pool con el sistema de prioridad de pilas.
- * Prioridades (de mayor a menor):
- *   1. No sirvió la semana pasada
- *   2. No ha servido este mes
- *   3. Menos participaciones totales
- *   4. Aleatoriedad (via shuffle previo) — garantiza variedad de equipos
+ * Ordena de más a menos indicado para servir en una fecha:
+ *   1. Más días de descanso respecto a su turno más cercano, anterior o posterior
+ *   2. No sirve en otra misa del mismo mes
+ *   3. Menos carga acumulada
+ * Los empates conservan el orden recibido.
  */
-export const selectAcolytesForMass = (pool, needed, lastWeekTeam = [], currentDate) => {
-    if (pool.length === 0 || needed <= 0) return [];
+export const rankForDate = (people, date) => {
+    const month = getMonthKey(date);
+    return people
+        .map((person) => ({
+            person,
+            rest: Math.min(FULL_REST_DAYS, ...person.served.map((served) => daysBetween(served, date))),
+            servesThisMonth: person.served.some((served) => getMonthKey(served) === month),
+        }))
+        .sort(
+            (a, b) =>
+                b.rest - a.rest ||
+                a.servesThisMonth - b.servesThisMonth ||
+                a.person.load - b.person.load
+        )
+        .map(({ person }) => person);
+};
 
-    const lastWeekIds = new Set(lastWeekTeam.map((a) => a.id));
-    const notLastWeek = pool.filter((a) => !lastWeekIds.has(a.id));
-    const wasLastWeek = pool.filter((a) => lastWeekIds.has(a.id));
-
-    const pickFromPool = (candidates, n) => {
-        if (candidates.length === 0 || n <= 0) return [];
-
-        // Pre-shuffle para que los empates de prioridad sean aleatorios cada vez
-        const shuffled = shuffle(candidates);
-
-        return shuffled
-            .sort((a, b) => {
-                const aThisMonth =
-                    a.lastServedDate &&
-                    new Date(a.lastServedDate).getFullYear() === currentDate.getFullYear() &&
-                    new Date(a.lastServedDate).getMonth() === currentDate.getMonth();
-                const bThisMonth =
-                    b.lastServedDate &&
-                    new Date(b.lastServedDate).getFullYear() === currentDate.getFullYear() &&
-                    new Date(b.lastServedDate).getMonth() === currentDate.getMonth();
-
-                // Prioridad 1: quien NO sirvió este mes va primero
-                if (aThisMonth !== bThisMonth) return aThisMonth ? 1 : -1;
-
-                // Prioridad 2: quien tiene menos participaciones totales
-                if (a.participations !== b.participations) return a.participations - b.participations;
-
-                // Empate → el shuffle previo ya ordenó aleatoriamente
-                return 0;
-            })
-            .slice(0, n);
+/**
+ * Elige el equipo de una misa. Los mayores van primero.
+ * @param {Array}   params.fixedIds - Personas que deben estar, hasta llenar los puestos de su categoría
+ * @param {boolean} params.fillShortage - Si falta gente de una categoría, cubrir con la otra
+ * @returns {string[]} IDs del equipo
+ */
+export const pickTeam = ({ people, date, adults, minors, fixedIds = [], fillShortage = true }) => {
+    const ranked = rankForDate(shuffle(people), date); // los empates, al azar
+    const isFixed = (person) => fixedIds.includes(person.id);
+    const pickCategory = (isAdult, seats) => {
+        const candidates = ranked.filter((person) => person.isAdult === isAdult);
+        return [...candidates.filter(isFixed), ...candidates.filter((p) => !isFixed(p))].slice(0, seats);
     };
 
-    const selected = pickFromPool(notLastWeek, needed);
-    if (selected.length >= needed) return selected;
+    const team = [...pickCategory(true, adults), ...pickCategory(false, minors)];
+    const missing = adults + minors - team.length;
+    if (fillShortage && missing > 0) {
+        team.push(...ranked.filter((person) => !team.includes(person)).slice(0, missing));
+    }
+    return team.sort((a, b) => b.isAdult - a.isAdult).map((person) => person.id);
+};
 
-    const stillNeeded = needed - selected.length;
-    return [...selected, ...pickFromPool(wasLastWeek, stillNeeded)];
+/** Suma misas ya asignadas a la carga y a las fechas de cada persona, sin modificar el original */
+export const addCommitments = (people, days) => {
+    // Cuando sirven todos, la misa no distingue a nadie: ni carga ni descanso
+    const teamDays = days.filter((day) => !day.everyone);
+    return people.map((person) => {
+        const served = teamDays.filter((day) => day.acolyteIds.includes(person.id)).map((day) => day.date);
+        return { ...person, load: person.load + served.length, served: [...person.served, ...served] };
+    });
 };
 
 /**
- * Genera el calendario completo.
- * @param {Object} params
- * @param {Array}  params.participationHistory - Historial de participaciones actual
- * @param {number} params.months - Número de meses a generar
- * @param {number} params.adultRatio - Cuántos adultos por misa
- * @param {Array}  params.initialTeam - IDs del equipo del primer domingo (opcional)
- * @returns {{ schedule: Array, finalHistory: Array }}
+ * Genera las misas de un período: todos los domingos más las misas especiales ya añadidas.
+ * @param {Array} params.initialTeam - IDs fijados para el primer domingo (opcional)
+ * @param {Array} params.specials - Misas añadidas o domingos convertidos, a los que se busca equipo
+ * @returns {Array} Misas en orden cronológico
  */
-export const generateSchedule = ({ participationHistory, months, adultRatio, initialTeam = [] }) => {
-    const schedule = [];
-    const startDate = new Date();
-    const endDate = new Date();
-    endDate.setMonth(endDate.getMonth() + months);
+export const generateDays = ({
+    people,
+    startDate,
+    months,
+    adults,
+    minors,
+    initialTeam = [],
+    specials = [],
+    fillShortage = true,
+}) => {
+    const sundays = getSundays(startDate, addMonths(startDate, months));
+    if (sundays.length === 0) return [];
 
-    // Copia de trabajo para no mutar el estado externo
-    const workingHistory = participationHistory.map((p) => ({ ...p }));
-    let lastWeekTeam = [];
-    let isFirstSunday = true;
-    const minorsNeeded = 4 - adultRatio;
+    const added = specials.filter((day) => day.added);
+    const converted = new Map(specials.filter((day) => day.replaced).map((day) => [day.date, day]));
+    const pending = [
+        ...sundays.map((date) => ({ id: date, date, type: 'ordinaria', adults, minors })),
+        ...added,
+    ].sort((a, b) => a.date.localeCompare(b.date));
 
-    for (let d = new Date(startDate); d <= endDate; d.setDate(d.getDate() + 1)) {
-        if (d.getDay() !== 0) continue; // solo domingos
+    const everyoneIds = people.map((person) => person.id);
+    let working = people;
 
-        const currentDate = new Date(d);
-        const day = { date: currentDate, team: [] };
+    return pending.map((day) => {
+        const pick = (seats, fixedIds) =>
+            seats.everyone
+                ? everyoneIds
+                : pickTeam({
+                      people: working,
+                      date: day.date,
+                      adults: seats.adults,
+                      minors: seats.minors,
+                      fixedIds,
+                      fillShortage,
+                  });
 
-        if (isFirstSunday) {
-            // --- Primer domingo: asignación manual + relleno automático ---
-            let dayTeam = [null, null, null, null];
-            const manuallyAssignedIds = [];
-
-            // Colocar los asignados manualmente en su posición exacta
-            for (let i = 0; i < 4; i++) {
-                if (initialTeam[i]) {
-                    const acolyte = workingHistory.find((a) => String(a.id) === String(initialTeam[i]));
-                    if (acolyte) {
-                        dayTeam[i] = acolyte;
-                        manuallyAssignedIds.push(acolyte.id);
-                    }
-                }
-            }
-
-            // Rellenar espacios vacíos automáticamente
-            const availableAdults = workingHistory.filter((a) => a.isAdult && !manuallyAssignedIds.includes(a.id));
-            const availableMinors = workingHistory.filter((a) => !a.isAdult && !manuallyAssignedIds.includes(a.id));
-
-            let neededAdults = 0;
-            for (let i = 0; i < adultRatio; i++) if (!dayTeam[i]) neededAdults++;
-            let neededMinors = 0;
-            for (let i = adultRatio; i < 4; i++) if (!dayTeam[i]) neededMinors++;
-
-            const autoAdults = selectAcolytesForMass(availableAdults, neededAdults, [], currentDate);
-            const autoMinors = selectAcolytesForMass(availableMinors, neededMinors, [], currentDate);
-
-            let ai = 0;
-            for (let i = 0; i < adultRatio; i++) {
-                if (!dayTeam[i] && ai < autoAdults.length) dayTeam[i] = autoAdults[ai++];
-            }
-            let mi = 0;
-            for (let i = adultRatio; i < 4; i++) {
-                if (!dayTeam[i] && mi < autoMinors.length) dayTeam[i] = autoMinors[mi++];
-            }
-
-            day.team = dayTeam.filter(Boolean);
-        } else {
-            // --- Resto de domingos: algoritmo de pilas ---
-            const adults = workingHistory.filter((a) => a.isAdult);
-            const minors = workingHistory.filter((a) => !a.isAdult);
-            const lastWeekAdults = lastWeekTeam.filter((a) => a.isAdult);
-            const lastWeekMinors = lastWeekTeam.filter((a) => !a.isAdult);
-
-            const selectedAdults = selectAcolytesForMass(adults, adultRatio, lastWeekAdults, currentDate);
-            const selectedMinors = selectAcolytesForMass(minors, minorsNeeded, lastWeekMinors, currentDate);
-
-            day.team = [...selectedAdults, ...selectedMinors];
+        let result = { ...day, acolyteIds: pick(day, day.date === sundays[0] && !day.added ? initialTeam : []) };
+        const conversion = !day.added && converted.get(day.date);
+        if (conversion) {
+            result = { ...conversion, acolyteIds: pick(conversion, result.acolyteIds), replaced: result };
         }
-
-        // Actualizar contadores en la copia de trabajo
-        day.team.forEach((member) => {
-            const record = workingHistory.find((a) => a.id === member.id);
-            if (record) {
-                record.participations++;
-                record.lastServedDate = currentDate.toISOString();
-            }
-        });
-
-        lastWeekTeam = [...day.team];
-        schedule.push(day);
-        isFirstSunday = false;
-    }
-
-    return { schedule, finalHistory: workingHistory };
+        working = addCommitments(working, [result]);
+        return result;
+    });
 };
 
-/**
- * Calcula estadísticas de participación esperada para un período.
- */
-export const calculateExpectedParticipations = ({ acolytes, months, adultRatio }) => {
-    const minorsNeeded = 4 - adultRatio;
+/** Turnos que le tocarían a cada persona en un período */
+export const calculateExpectedParticipations = ({ acolytes, startDate, months, adults, minors }) => {
+    const sundays = getSundays(startDate, addMonths(startDate, months)).length;
     const adultsCount = acolytes.filter((a) => a.isAdult).length;
-    const minorsCount = acolytes.filter((a) => !a.isAdult).length;
-
-    // Contar domingos en el período
-    let sundaysCount = 0;
-    const start = new Date();
-    const end = new Date();
-    end.setMonth(end.getMonth() + months);
-    for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
-        if (d.getDay() === 0) sundaysCount++;
-    }
-
-    const expectedPerAdult = adultsCount > 0 ? (sundaysCount * adultRatio) / adultsCount : 0;
-    const expectedPerMinor = minorsCount > 0 ? (sundaysCount * minorsNeeded) / minorsCount : 0;
-
+    const minorsCount = acolytes.length - adultsCount;
+    const perPerson = (seats, count) => (count > 0 ? Math.round((sundays * seats * 10) / count) / 10 : 0);
     return {
-        sundaysCount,
+        sundays,
         adultsCount,
         minorsCount,
-        expectedPerAdult: Math.round(expectedPerAdult * 10) / 10,
-        expectedPerMinor: Math.round(expectedPerMinor * 10) / 10,
-        totalSlots: sundaysCount * 4,
+        perAdult: perPerson(adults, adultsCount),
+        perMinor: perPerson(minors, minorsCount),
     };
 };

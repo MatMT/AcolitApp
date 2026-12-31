@@ -1,80 +1,79 @@
-# 🕯️ AcolitApp - Programador de Acólitos
+# AcolitApp
 
-Aplicación web para gestionar y programar acólitos de manera equitativa y eficiente para las misas dominicales.
+Aplicación web para repartir de forma equitativa los turnos de los acólitos. Pensada para usarse desde el móvil.
 
-## ✨ Características
-
-- ✅ Gestión de acólitos (mayores y menores)
-- 📊 Distribución equitativa automática
-- 📁 Importación/Exportación CSV
-- 💾 Almacenamiento automático en el navegador (localStorage)
-- 📈 Estadísticas de participación en tiempo real
-- 📄 Exportación a PDF y Excel
-- 🎲 Algoritmo inteligente con balanceo aleatorio
-
-## 🚀 Instalación
+## Instalación
 
 ```bash
 npm install
 npm run dev
 ```
 
-## 📋 Importación de Acólitos desde CSV
+Otros comandos: `npm run build`, `npm run lint` y `node src/services/verify-algorithm.mjs` (pruebas del reparto).
 
-### Formato del archivo CSV
+## Uso
 
-El archivo debe tener 3 columnas: **Nombre**, **Apellido**, **Clasificación**
+- **Acólitos**: añade a cada persona como mayor o menor, o importa la lista en CSV.
+- **Planificar**: elige meses, mayores y menores por misa, genera un borrador y confírmalo.
+- **Calendario**: las misas confirmadas, mes a mes. Desde aquí se añaden misas y se exporta.
+- **Resumen**: cuántas veces sirve cada quien.
+
+### Misas especiales
+
+Se pueden añadir misas solemnes o extra en cualquier fecha, en el borrador o en un calendario ya confirmado. Pueden
+acolitar todos o solo un equipo. Si ese domingo ya tiene misa, se puede reemplazar o añadir otra. El resto del
+calendario no cambia, y quitar la misa lo deja como estaba.
+
+### Cambiar a una persona
+
+Al tocar un nombre se elige quién lo sustituye, con los más indicados primero, o se deja el puesto libre. El turno pasa
+de una persona a otra en el historial.
+
+### Exportación
+
+Un mes o un período completo, en PDF, en Excel (una hoja por mes) o como texto para un mensaje. En los dispositivos
+que lo permiten, el PDF también se puede compartir directamente; el navegador exige que la app se abra por `https`.
+
+## Cómo se reparten los turnos
+
+Para cada misa se elige, por este orden, a quien:
+
+1. Ha descansado más días desde su turno más cercano, anterior o posterior
+2. No sirve en otra misa del mismo mes
+3. Lleva menos turnos acumulados
+4. Los empates se resuelven al azar
+
+El historial se calcula a partir de los calendarios confirmados: si se elimina uno, sus turnos dejan de contar.
+Quien se incorpora, o cambia de categoría, parte de la media de su grupo para no recibir turnos de más. Las misas en
+que sirven todos cuentan como turno, pero no influyen en el reparto. Si falta gente de una categoría, se puede cubrir
+con la otra o dejar el puesto libre.
+
+## Lista en CSV
 
 ```csv
 Nombre,Apellido,Clasificación
 Juan,Pérez,Mayor
 María,González,Menor
-Pedro,Martínez,Mayor
 ```
 
-### Clasificaciones aceptadas:
-- **Para mayores**: Mayor, Adulto, M, A
-- **Para menores**: Menor, Niño, N
+La clasificación acepta Mayor, Adulto o A, y Menor, Niño, N o M. Hay una lista de prueba en
+[`ejemplo_acolitos.csv`](./ejemplo_acolitos.csv).
 
-### Ejemplo incluido
-En la raíz del proyecto encontrarás el archivo [`ejemplo_acolitos.csv`](./ejemplo_acolitos.csv) con 17 acólitos de ejemplo que puedes importar para probar la aplicación.
+## Color litúrgico
 
-## 💾 Almacenamiento Local
+El tema de la app sigue el color litúrgico de hoy, y cada misa muestra el suyo. El blanco se representa en dorado para
+que se lea. Se calcula en `src/services/liturgy.js` para cualquier año, según el calendario romano general, con
+Epifanía, Ascensión y Corpus Christi en domingo. No incluye fiestas propias de cada diócesis o parroquia.
 
-Los datos se guardan automáticamente en el navegador:
-- ✅ Lista de acólitos
-- ✅ Historial de participaciones
-- ✅ Los datos persisten aunque cierres el navegador
+## Datos
 
-**Importante**: Los datos se guardan solo en este navegador. Si cambias de dispositivo o navegador, necesitarás exportar/importar los datos.
+Todo se guarda en el navegador (`localStorage`), así que cada dispositivo tiene sus propios datos.
 
-## 📊 Cómo funciona el algoritmo
+Los stores no usan `localStorage` directamente: llaman a `repository` (`src/data/index.js`). Para usar una API, crea un
+repositorio con las mismas funciones que `src/data/localRepository.js` y cámbialo en `src/data/index.js`.
 
-1. **Distribución equitativa**: Selecciona primero a los acólitos con menos participaciones
-2. **Aleatoriedad balanceada**: Entre acólitos con participaciones similares, selecciona al azar
-3. **Cálculo automático**: Determina cuántas veces debe acolitar cada persona según:
-   - Cantidad de acólitos registrados
-   - Duración del período (meses)
-   - Configuración de mayores/menores por misa
+## Tecnologías
 
-## 🛠️ Tecnologías
+React 18, Vite, Tailwind CSS, Zustand, Lucide (iconos), jsPDF y ExcelJS.
 
-- React 18
-- Vite
-- TailwindCSS
-- jsPDF + xlsx (exportación)
-
-## 👨‍💻 Desarrollado por
-
-Mateo Elías
-
----
-
-## React + Vite
-
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
-
-Currently, two official plugins are available:
-
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+Desarrollado por Mateo Elías.
