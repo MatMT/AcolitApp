@@ -5,17 +5,15 @@
 
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { formatDate, formatMonth, formatWeekday, getMonthKey } from './dates.js';
+import { createCalendarLayout } from './calendarLayout.js';
 
 const GREEN = [24, 86, 58];
 const GREEN_TINT = [234, 243, 238];
-const GOLD = [168, 118, 0];
-const GOLD_TINT = [253, 246, 227];
 const INK = [31, 36, 33];
 const MUTED = [107, 114, 110];
 const LINE = [217, 223, 219];
 
-const MARGIN = 16;
+const MARGIN = 14;
 
 const createDocument = (title, subtitle) => {
     const doc = new jsPDF({ format: 'letter' });
@@ -41,97 +39,31 @@ const addPageNumbers = (doc) => {
     }
 };
 
-const nameList = (people, missing) =>
-    [...people.map((p) => p.name), missing > 0 && `(${missing > 1 ? 'faltan' : 'falta'} ${missing})`].filter(Boolean).join('\n');
-
-const createMassRow = (mass) => {
-    const fill = mass.isSpecial ? { fillColor: GOLD_TINT } : {};
-    const date = {
-        content: `${formatDate(mass.date, { day: 'numeric' })}\n${formatWeekday(mass.date)}`,
-        styles: { ...fill, textColor: MUTED },
-        mass,
-    };
-    const title = {
-        content: [mass.title, mass.time].filter(Boolean).join('\n'),
-        styles: { ...fill, ...(mass.isSpecial ? { textColor: GOLD, fontStyle: 'bold' } : { textColor: MUTED }) },
-    };
-    if (mass.everyone) {
-        return [date, title, { content: 'Todos los acólitos', colSpan: 2, styles: { ...fill, fontStyle: 'bold' } }];
+const drawItem = (doc, item) => {
+    if (item.type === 'text') {
+        doc.setFont('helvetica', item.bold ? 'bold' : 'normal').setFontSize(item.size).setTextColor(item.color);
+        doc.text(item.text, item.x, item.y);
+    } else if (item.type === 'line') {
+        doc.setDrawColor(item.color).setLineWidth(item.width).line(item.x1, item.y1, item.x2, item.y2);
+    } else {
+        doc.setFillColor(item.fill);
+        if (item.stroke) doc.setDrawColor(item.stroke).setLineWidth(0.3);
+        doc.roundedRect(item.x, item.y, item.w, item.h, item.radius, item.radius, item.stroke ? 'FD' : 'F');
     }
-    return [
-        date,
-        title,
-        { content: nameList(mass.adultsTeam, mass.missingAdults), styles: fill },
-        { content: nameList(mass.minorsTeam, mass.missingMinors), styles: fill },
-    ];
 };
 
-/** Día grande y, debajo, el día de la semana */
-const drawDate = (doc, { cell }, scale) => {
-    const { mass } = cell.raw;
-    const x = cell.x + 4;
-    const y = cell.y + 3 + 5.5 * scale;
-    doc.setFont('helvetica', 'bold').setFontSize(17 * scale).setTextColor(...(mass.isSpecial ? GOLD : GREEN));
-    doc.text(formatDate(mass.date, { day: 'numeric' }), x, y);
-    doc.setFont('helvetica', 'normal').setFontSize(8.5 * scale).setTextColor(...MUTED);
-    doc.text(formatWeekday(mass.date), x, y + 4.5 * scale);
-};
-
-/** Calendario de misas. Un solo mes usa letra más grande, para poder colgarlo impreso. */
-export const createCalendarPDF = ({ title, masses, months }) => {
-    const isSingleMonth = months.length === 1;
-    const scale = isSingleMonth ? 1.15 : 1;
-    const doc = createDocument(title, `Calendario de acólitos, ${masses.length} ${masses.length === 1 ? 'misa' : 'misas'}`);
-    const pageHeight = doc.internal.pageSize.getHeight();
-    let y = 43;
-
-    months.forEach((month) => {
-        if (!isSingleMonth) {
-            // El nombre del mes no se queda solo al final de la página
-            if (y > pageHeight - 70) {
-                doc.addPage();
-                y = 20;
-            }
-            doc.setFont('helvetica', 'bold').setFontSize(13).setTextColor(...INK);
-            doc.text(formatMonth(month), MARGIN, y + 4);
-            y += 8;
-        }
-        autoTable(doc, {
-            startY: y,
-            margin: { left: MARGIN, right: MARGIN, top: 18, bottom: 18 },
-            head: [['Fecha', 'Misa', 'Mayores', 'Menores']],
-            body: masses.filter((mass) => getMonthKey(mass.date) === month).map(createMassRow),
-            theme: 'plain',
-            rowPageBreak: 'avoid',
-            styles: {
-                font: 'helvetica',
-                fontSize: 10 * scale,
-                textColor: INK,
-                cellPadding: { top: 3, bottom: 3, left: 4, right: 3 },
-                lineColor: LINE,
-                lineWidth: { bottom: 0.2 },
-                minCellHeight: 15 * scale,
-            },
-            headStyles: {
-                fillColor: GREEN_TINT,
-                textColor: GREEN,
-                fontStyle: 'bold',
-                fontSize: 9 * scale,
-                minCellHeight: 0,
-                cellPadding: { top: 2, bottom: 2, left: 4, right: 3 },
-            },
-            columnStyles: { 0: { cellWidth: 25 }, 1: { cellWidth: 38 } },
-            // La celda de fecha se dibuja a mano
-            willDrawCell: (data) => {
-                if (data.section === 'body' && data.column.index === 0) data.cell.text = [];
-            },
-            didDrawCell: (data) => {
-                if (data.section === 'body' && data.column.index === 0) drawDate(doc, data, scale);
-            },
-        });
-        y = doc.lastAutoTable.finalY + 12;
+/** Calendario de misas, en lista o en tarjetas */
+export const createCalendarPDF = (scope, format) => {
+    const doc = new jsPDF({ format: 'letter' });
+    doc.setProperties({ title: `Acólitos: ${scope.title}` });
+    const measure = (text, size, bold) => {
+        doc.setFont('helvetica', bold ? 'bold' : 'normal').setFontSize(size);
+        return doc.getTextWidth(text);
+    };
+    createCalendarLayout({ scope, format, measure, pageHeight: doc.internal.pageSize.getHeight() }).forEach((page, index) => {
+        if (index > 0) doc.addPage();
+        page.items.forEach((item) => drawItem(doc, item));
     });
-
     addPageNumbers(doc);
     return doc.output('blob');
 };

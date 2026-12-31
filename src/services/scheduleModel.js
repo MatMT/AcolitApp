@@ -16,6 +16,7 @@
 
 import { formatDate, getMonthKey, formatMonth } from './dates.js';
 import { createId } from './ids.js';
+import { getPersonColors } from './personColors.js';
 
 const TYPE_TITLES = { ordinaria: 'Misa dominical', solemne: 'Misa solemne', extra: 'Misa extra' };
 
@@ -141,8 +142,9 @@ export const removeDay = (schedule, dayId) => ({
 /**
  * Lo que se exporta: un título, las misas y cuántas veces sirve cada quien en ellas.
  * @param {Array} schedules - Calendarios de los que salen las misas
+ * @param {Array} directory - Acólitos actuales, que fijan el color de cada persona
  */
-export const createExportScope = ({ title, masses, schedules }) => {
+export const createExportScope = ({ title, masses, schedules, directory = [] }) => {
     const scheduleIds = new Set(masses.map((mass) => mass.scheduleId));
     const people = new Map(
         schedules.filter((s) => scheduleIds.has(s.id)).flatMap((s) => s.participants).map((p) => [p.id, p])
@@ -151,6 +153,7 @@ export const createExportScope = ({ title, masses, schedules }) => {
         title,
         masses,
         months: getMonths(masses),
+        colors: getPersonColors(directory, schedules.flatMap((s) => s.participants)),
         participations: [...people.values()].map((p) => ({
             ...p,
             participations: masses.filter((mass) => mass.acolyteIds.includes(p.id)).length,

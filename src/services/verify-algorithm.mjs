@@ -16,8 +16,10 @@
 
 import { addCommitments, generateDays, pickTeam, rankForDate } from './scheduleEngine.js';
 import { calculateHistory, getNextPeriod } from './participationHistory.js';
-import { createSchedule, getAllMasses, insertDay, normalizeSchedule, removeDay, replaceMember } from './scheduleModel.js';
+import { createExportScope, createSchedule, getAllMasses, insertDay, normalizeSchedule, removeDay, replaceMember } from './scheduleModel.js';
 import { changeAcolyte, createAcolyte, formatList, getRequestLink, normalizeAcolyte, parseList, parseRequest } from './acolyteModel.js';
+import { createCalendarLayout, PAGE_WIDTH } from './calendarLayout.js';
+import { getPersonColors, PALETTE } from './personColors.js';
 import { addDays, daysBetween, formatWeekday } from './dates.js';
 import { getEaster, getLiturgicalDay } from './liturgy.js';
 
@@ -393,6 +395,39 @@ console.log('\n8. Directorio: estado, fechas y registro\n');
         assert(parseRequest('#alta?nombre=Ana&categoria=mayor&desde=hoy').since === '', 'Acepta otra fecha');
         assert(parseRequest('') === null, 'Acepta una dirección normal');
     });
+}
+
+console.log('\n9. Calendario exportado\n');
+{
+    const schedules = confirmNext([]);
+    const masses = getAllMasses(schedules);
+    const scope = createExportScope({ title: 'Prueba', masses, schedules, directory: ALL });
+    const measure = (text, size) => text.length * size * 0.19; // aproximado: basta para comprobar la distribución
+    const layout = (format, pageHeight) => createCalendarLayout({ scope, format, measure, pageHeight });
+
+    test('Cada persona tiene un color distinto, el mismo en todos los calendarios', () => {
+        const fills = ALL.map((p) => scope.colors.get(p.id).fill);
+        assert(new Set(fills).size === ALL.length, 'Hay colores repetidos');
+        assert(new Set(PALETTE.map((c) => c.fill)).size === PALETTE.length, 'Paleta con repetidos');
+        const other = getPersonColors([...ALL, { id: 'nuevo' }], [{ id: 'eliminado' }]);
+        assert(ALL.every((p) => other.get(p.id).fill === scope.colors.get(p.id).fill), 'Cambian al añadir a alguien');
+        assert(other.has('eliminado'), 'Falta quien ya no está en el directorio');
+    });
+    ['list', 'calendar'].forEach((format) =>
+        test(`El formato ${format} muestra a todos y no se sale de la página`, () => {
+            const seats = masses.reduce((sum, mass) => sum + mass.team.length, 0);
+            const fills = new Set(PALETTE.map((c) => c.fill));
+            [undefined, 279.4].forEach((pageHeight) => {
+                const pages = layout(format, pageHeight);
+                const items = pages.flatMap((page) => page.items.map((item) => ({ ...item, page })));
+                const cells = items.filter((item) => item.type === 'rect' && fills.has(item.fill));
+                assert(cells.length === seats, `${cells.length} celdas para ${seats} puestos`);
+                items.filter((item) => item.type === 'rect').forEach(({ x, y, w, h, page }) =>
+                    assert(x >= 0 && x + w <= PAGE_WIDTH && y >= 0 && y + h <= page.height - 5, 'Una celda se sale')
+                );
+            });
+        })
+    );
 }
 
 // ─── Reporte final ───────────────────────────────────────────────────────────

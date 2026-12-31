@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Button } from '../components/ui/Button';
 import { Panel } from '../components/ui/layout';
+import { Footer } from '../components/Footer';
 import { RegisterForm } from '../components/RegisterForm';
 import { ShareLink } from '../components/ShareLink';
 import { getRequestLink } from '../services/acolyteModel';
@@ -30,6 +31,7 @@ export const RegisterView = () => {
                     <RegisterForm submitLabel="Continuar" onSubmit={setData} />
                 )}
             </Panel>
+            <Footer />
         </main>
     );
 };

@@ -24,6 +24,7 @@ const DEFAULT_SETTINGS = {
     fillShortage: true, // cubrir con la otra categoría si falta gente
     initialTeam: [],    // IDs fijados para el primer domingo
     countSince: null,   // último reinicio de participaciones
+    exportFormat: 'list', // 'list' o 'calendar'
 };
 
 /** Antes solo se guardaba `adultRatio`, sobre equipos siempre de 4 */

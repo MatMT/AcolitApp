@@ -27,6 +27,9 @@ export const downloadFile = (file) => {
 export const canShareFiles = () =>
     Boolean(navigator.canShare?.({ files: [new File([''], 'prueba.pdf', { type: 'application/pdf' })] }));
 
+/** Copia una imagen PNG. Falla si el navegador no lo permite o la página no va por https. */
+export const copyImage = (blob) => navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+
 /** Abre el menú de compartir del dispositivo. Cancelarlo no es un error. */
 export const shareFile = async (file) => {
     try {

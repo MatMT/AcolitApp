@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, ChartNoAxesColumn, Users, WandSparkles, X } from 'lucide-react';
 import { IconButton } from './components/ui/Button';
+import { Footer } from './components/Footer';
 import { LiturgyLabel } from './components/LiturgyLabel';
 import { CalendarView } from './views/CalendarView';
 import { PeopleView } from './views/PeopleView';
@@ -24,6 +25,7 @@ const TABS = [
 const Admin = () => {
     const loadAcolytes = useAcolyteStore((state) => state.load);
     const loadSchedules = useScheduleStore((state) => state.load);
+    const hasDraft = useScheduleStore((state) => Boolean(state.draft));
     const { status, setStatus, saveFailed, dismissSaveError } = useStorageStore();
     const [tab, setTab] = useState('calendar');
     const today = useToday();
@@ -99,6 +101,8 @@ const Admin = () => {
                 {tab === 'plan' && <PlanView onConfirmed={() => goTo('calendar')} onAddPeople={() => goTo('people')} />}
                 {tab === 'people' && <PeopleView request={request ?? undefined} onRequestDone={clearHash} />}
                 {tab === 'summary' && <SummaryView />}
+                {/* En el borrador lo taparía la barra de confirmar */}
+                {!(tab === 'plan' && hasDraft) && <Footer />}
             </main>
         </div>
     );

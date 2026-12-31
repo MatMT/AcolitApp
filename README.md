@@ -31,8 +31,15 @@ de una persona a otra en el historial.
 
 ### Exportación
 
-Un mes o un período completo, en PDF, en Excel (una hoja por mes) o como texto para un mensaje. En los dispositivos
-que lo permiten, el PDF también se puede compartir directamente; el navegador exige que la app se abra por `https`.
+Un mes o un período completo, en dos formatos: **lista** (una fila por misa) o **calendario** (una tarjeta por misa).
+Cada persona tiene un color propio, el mismo en todos los calendarios; hay 20 colores antes de que se repitan.
+
+- **Imagen**: se copia al portapapeles para pegarla en un mensaje, se comparte o se descarga.
+- **PDF**: igual que la imagen, en tamaño carta.
+- **Excel**: siempre en lista, con una hoja por mes.
+- **Texto**: para pegar en un mensaje.
+
+Copiar la imagen y compartir dependen del navegador, que exige que la app se abra por `https`.
 
 ## Cómo se reparten los turnos
 
@@ -89,4 +96,4 @@ repositorio con las mismas funciones que `src/data/localRepository.js` y cámbia
 
 React 18, Vite, Tailwind CSS, Zustand, Lucide (iconos), jsPDF y ExcelJS.
 
-Desarrollado por Mateo Elías.
+Desarrollado por Mateo Elías. Soporte: [me.olabsv.com](https://me.olabsv.com)

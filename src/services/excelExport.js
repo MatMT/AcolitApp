@@ -7,14 +7,21 @@ import ExcelJS from 'exceljs';
 import { formatMonth, getMonthKey } from './dates.js';
 
 const GREEN = 'FF18563A';
-const GREEN_TINT = 'FFEAF3EE';
 const GOLD = 'FF8A6100';
 const GOLD_TINT = 'FFFDF6E3';
 const LINE = 'FFD9DFDB';
 const FONT = { name: 'Calibri', size: 11 };
 const DATE_FORMAT = '[$-C0A]dddd, d mmmm';
 
+/** '#BBDEFB' → 'FFBBDEFB' */
+const toArgb = (hex) => `FF${hex.slice(1)}`;
 const solid = (argb) => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });
+
+/** Pinta la celda de una persona con su color */
+const paintPerson = (cell, { fill, ink }) => {
+    cell.fill = solid(toArgb(fill));
+    cell.font = { ...cell.font, bold: true, color: { argb: toArgb(ink) } };
+};
 
 /** Excel no guarda zona horaria: la fecha se escribe en UTC para que no se mueva de día */
 const toExcelDate = (key) => new Date(`${key}T00:00:00Z`);
@@ -59,7 +66,7 @@ const createSheet = (workbook, name, widths, orientation) => {
     return sheet;
 };
 
-const addMonthSheet = (workbook, month, masses) => {
+const addMonthSheet = (workbook, month, masses, colors) => {
     const adults = Math.max(0, ...masses.map((mass) => mass.adultsTeam.length * !mass.everyone));
     const minors = Math.max(0, ...masses.map((mass) => mass.minorsTeam.length * !mass.everyone));
     const seats = Math.max(1, adults + minors);
@@ -73,6 +80,10 @@ const addMonthSheet = (workbook, month, masses) => {
 
     masses.forEach((mass, index) => {
         const row = sheet.getRow(index + 3);
+        const seated = [
+            ...mass.adultsTeam.map((person, i) => [4 + i, person]),
+            ...mass.minorsTeam.map((person, i) => [4 + adults + i, person]),
+        ];
         row.getCell(1).value = toExcelDate(mass.date);
         row.getCell(1).numFmt = DATE_FORMAT;
         row.getCell(1).alignment = { horizontal: 'left' };
@@ -84,15 +95,15 @@ const addMonthSheet = (workbook, month, masses) => {
             row.getCell(4).value = 'Todos los acólitos';
             row.getCell(4).font = { bold: true };
         } else {
-            mass.adultsTeam.forEach((p, i) => (row.getCell(4 + i).value = p.name));
-            mass.minorsTeam.forEach((p, i) => (row.getCell(4 + adults + i).value = p.name));
+            seated.forEach(([column, person]) => (row.getCell(column).value = person.name));
         }
         styleRow(row, columns, { fill: mass.isSpecial ? GOLD_TINT : undefined, height: 34 });
+        if (!mass.everyone) seated.forEach(([column, person]) => paintPerson(row.getCell(column), colors.get(person.id)));
         if (mass.everyone && seats > 1) sheet.mergeCells(row.number, 4, row.number, columns);
     });
 };
 
-const addParticipationSheet = (workbook, participations) => {
+const addParticipationSheet = (workbook, participations, colors) => {
     const sheet = createSheet(workbook, 'Participaciones', [36, 14, 12], 'portrait');
     addTitle(sheet, 'Participaciones', 3);
     addHeader(sheet, ['Nombre', 'Categoría', 'Turnos']);
@@ -101,18 +112,19 @@ const addParticipationSheet = (workbook, participations) => {
         .forEach((p, index) => {
             const row = sheet.getRow(index + 3);
             row.values = [p.name, p.isAdult ? 'Mayor' : 'Menor', p.participations];
-            styleRow(row, 3, { fill: index % 2 ? GREEN_TINT : undefined });
+            styleRow(row, 3);
+            paintPerson(row.getCell(1), colors.get(p.id));
         });
     sheet.autoFilter = { from: { row: 2, column: 1 }, to: { row: participations.length + 2, column: 3 } };
 };
 
-export const createCalendarExcel = async ({ title, masses, months, participations }) => {
+export const createCalendarExcel = async ({ title, masses, months, participations, colors }) => {
     const workbook = new ExcelJS.Workbook();
     workbook.title = `Acólitos: ${title}`;
     months.forEach((month) =>
-        addMonthSheet(workbook, month, masses.filter((mass) => getMonthKey(mass.date) === month))
+        addMonthSheet(workbook, month, masses.filter((mass) => getMonthKey(mass.date) === month), colors)
     );
-    addParticipationSheet(workbook, participations);
+    addParticipationSheet(workbook, participations, colors);
     return new Blob([await workbook.xlsx.writeBuffer()], {
         type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     });
