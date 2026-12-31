@@ -1,17 +1,17 @@
-Nombre,Apellido,Clasificación
-Edwin Gabriel,Cáceres Rosales,Mayor
-Anderson Aarón,Jurado Reyes,Mayor
-Eleazar Omar,Cáceres Rosales,Mayor
-Fatima Saraí,Flores Cruz,Mayor
-Kevin Ezequiel,Cáceres Rosales,Mayor
-Dayana Nicolle,Ramirez Umanzor,Mayor
-Stefani Guadalupe,Gonzales Villanueva,Mayor
-Fatima Guadalupe,Elías López,Menor
-Milena Sofía,Osorio Alfaro,Menor
-Valeria & Iris,Flores Veláquez,Menor
-Guillermo Alessandro,Medina Alvarado,Menor
-Howard Steven,Gonzales Galdamez,Menor
-Ashley Ninette,Guardado Galdamez,Menor
-Matías Emmanuel,Londrez Ramírez,Menor
-Kimberly Stace,Ortez Vásquez,Menor
-Arianna Marcela,Perez Ortiz,Mayor
+Nombre,Apellido,Clasificación,Estado
+Edwin Gabriel,Cáceres Rosales,Mayor,
+Anderson Aarón,Jurado Reyes,Mayor,
+Eleazar Omar,Cáceres Rosales,Mayor,
+Fatima Saraí,Flores Cruz,Mayor,
+Kevin Ezequiel,Cáceres Rosales,Mayor,Activo
+Dayana Nicolle,Ramirez Umanzor,Mayor,Activo
+Stefani Guadalupe,Gonzales Villanueva,Mayor,Activo
+Fatima Guadalupe,Elías López,Menor,Activo
+Milena Sofía,Osorio Alfaro,Menor,Activo
+Valeria & Iris,Flores Veláquez,Menor,Activo
+Guillermo Alessandro,Medina Alvarado,Menor,Inactivo
+Howard Steven,Gonzales Galdamez,Menor,Inactivo
+Ashley Ninette,Guardado Galdamez,Menor,Inactivo
+Matías Emmanuel,Londrez Ramírez,Menor,Inactivo
+Kimberly Stace,Ortez Vásquez,Menor,Inactivo
+Arianna Marcela,Perez Ortiz,Mayor,Inactivo
